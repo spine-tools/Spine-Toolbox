@@ -917,7 +917,7 @@ class SettingsWidget(SpineDBEditorSettingsMixin, SettingsWidgetBase):
         if theme != old_theme:
             # Reset bg color to palette default when theme changes
             self._qsettings.remove("appSettings/bgColor")
-        elif self._bg_color_picked:
+        elif self._bg_color_picked or not self._qsettings.contains("appSettings/bgColor"):
             self._qsettings.setValue("appSettings/bgColor", self.bg_color)
         self._qsettings.setValue("appSettings/theme", theme)
         save_spec = str(self.ui.checkBox_save_spec_before_closing.checkState().value)
