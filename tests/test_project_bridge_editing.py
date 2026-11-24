@@ -1,8 +1,11 @@
 import json
 from pathlib import Path
+from unittest.mock import patch
 from PySide6.QtCore import QCoreApplication
 import pytest
+from spine_engine.utils.serialization import deserialize_path, serialize_path
 from spinedb_api import DatabaseMapping
+from spinetoolbox.config import LATEST_PROJECT_VERSION
 from spinetoolbox.frontend.qt_ui.project_bridge import ProjectBridge
 
 
@@ -52,6 +55,27 @@ def _values(bridge: ProjectBridge, url: str) -> dict[tuple[str, str, str], str]:
 def _committed_names(url: str, item_type: str) -> set[str]:
     with DatabaseMapping(url) as db_map:
         return {item["name"] for item in db_map.get_items(item_type)}
+
+
+def _save_data_store(bridge: ProjectBridge, url: str) -> None:
+    database_path = Path(url.removeprefix("sqlite:///"))
+    bridge._save(
+        {
+            "project": {"version": LATEST_PROJECT_VERSION, "settings": {}},
+            "items": {
+                "Input data": {
+                    "type": "Data Store",
+                    "url": {
+                        "dialect": "sqlite",
+                        "host": "",
+                        "port": None,
+                        "database": serialize_path(str(database_path), str(bridge._project_dir)),
+                        "schema": "",
+                    },
+                }
+            },
+        }
+    )
 
 
 def test_added_alternative_is_listed_and_marks_session_dirty(bridge: ProjectBridge, url: str) -> None:
@@ -202,3 +226,75 @@ def test_commit_persists_edits_and_discard_drops_them(bridge: ProjectBridge, url
     bridge.add_item(url, "alternative", json.dumps({"name": "Dark"}))
     bridge.discard_edits(url)
     assert _contents(bridge, url)["alternatives"] == ["Base", "Heavy", "Light"]
+
+
+def test_replace_database_file_copies_it_into_project_library(bridge: ProjectBridge, url: str) -> None:
+    source = Path(url.removeprefix("sqlite:///"))
+    original_contents = source.read_bytes()
+    _save_data_store(bridge, url)
+
+    with patch(
+        "spinetoolbox.frontend.qt_ui.project_bridge.QFileDialog.getOpenFileName", return_value=(str(source), "")
+    ):
+        result = json.loads(bridge.replace_database_file("Input data"))
+
+    assert "error" not in result
+    data = bridge._load_raw()
+    database_path = Path(deserialize_path(data["items"]["Input data"]["url"]["database"], str(bridge._project_dir)))
+    assert database_path == bridge._project_dir / ".spinetoolbox" / "databases" / source.name
+    assert database_path.read_bytes() == original_contents
+    assert source.read_bytes() == original_contents
+    assert json.loads(bridge.get_database_contents(result["url"]))["entity_classes"] == [
+        {"name": "Widget", "entity_count": 2}
+    ]
+
+
+def test_replace_database_file_does_not_overwrite_a_project_copy(
+    bridge: ProjectBridge, url: str, tmp_path: Path
+) -> None:
+    source = Path(url.removeprefix("sqlite:///"))
+    _save_data_store(bridge, url)
+    with patch(
+        "spinetoolbox.frontend.qt_ui.project_bridge.QFileDialog.getOpenFileName", return_value=(str(source), "")
+    ):
+        bridge.replace_database_file("Input data")
+
+    other_source = tmp_path / "other" / source.name
+    other_source.parent.mkdir()
+    with DatabaseMapping(f"sqlite:///{other_source}", create=True) as db_map:
+        db_map.add_entity_class(name="Other")
+        db_map.commit_session("Set up")
+    original_contents = other_source.read_bytes()
+    with patch(
+        "spinetoolbox.frontend.qt_ui.project_bridge.QFileDialog.getOpenFileName",
+        return_value=(str(other_source), ""),
+    ):
+        result = json.loads(bridge.replace_database_file("Input data"))
+
+    assert "error" not in result
+    data = bridge._load_raw()
+    database_path = Path(deserialize_path(data["items"]["Input data"]["url"]["database"], str(bridge._project_dir)))
+    assert database_path.name == f"{source.stem} (2){source.suffix}"
+    assert database_path.read_bytes() == original_contents
+    assert other_source.read_bytes() == original_contents
+
+
+def test_data_store_database_file_is_resolved_for_the_inspector(bridge: ProjectBridge, url: str) -> None:
+    _save_data_store(bridge, url)
+    assert Path(bridge.get_data_store_database_file("Input data")) == Path(url.removeprefix("sqlite:///"))
+
+
+def test_save_database_copy_preserves_the_current_database(bridge: ProjectBridge, url: str, tmp_path: Path) -> None:
+    source = Path(url.removeprefix("sqlite:///"))
+    original_contents = source.read_bytes()
+    _save_data_store(bridge, url)
+    destination = tmp_path / "saved-copy.sqlite"
+    with patch(
+        "spinetoolbox.frontend.qt_ui.project_bridge.QFileDialog.getSaveFileName",
+        return_value=(str(destination), ""),
+    ):
+        result = json.loads(bridge.save_database_copy("Input data"))
+
+    assert result == {"path": str(destination)}
+    assert destination.read_bytes() == original_contents
+    assert source.read_bytes() == original_contents

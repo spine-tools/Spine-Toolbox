@@ -1,7 +1,7 @@
 """Reads and writes the same project.json Data Connection file references as the classic Qt UI."""
 
-import hashlib
 from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -1224,6 +1224,105 @@ class ProjectBridge(QObject):
     @Slot(result=str)
     def get_databases(self) -> str:
         return self._database_editor.get_databases(self._load(), str(self._base_dir()), _data_store_url)
+
+    def _sqlite_database_file_path(self, display_name: str) -> Path | None:
+        found = self._stack_member_of_type(self._load(), display_name, "Data Store")
+        if found is None:
+            return None
+        _name, item = found
+        url = item.get("url") or {}
+        if url.get("dialect") != "sqlite":
+            return None
+        database = url.get("database")
+        if isinstance(database, dict):
+            database = deserialize_path(database, str(self._project_dir))
+        return Path(database) if database else None
+
+    @Slot(str, result=str)
+    def get_data_store_database_file(self, display_name: str) -> str:
+        database_file = self._sqlite_database_file_path(display_name)
+        return str(database_file) if database_file is not None else ""
+
+    @Slot(str, result=str)
+    def save_database_copy(self, display_name: str) -> str:
+        """Copies a Data Store's SQLite file to a location chosen by the user."""
+        source = self._sqlite_database_file_path(display_name)
+        if source is None or not source.is_file():
+            return json.dumps({"error": f"{display_name} does not have an existing SQLite database file"})
+        found = self._stack_member_of_type(self._load(), display_name, "Data Store")
+        if found is None:
+            return json.dumps({"error": f"No Data Store named {display_name}"})
+        _name, item = found
+        url = _data_store_url(item.get("url") or {}, str(self._base_dir()))
+        if url and any(tab.db_mngr.dirty(*tab.db_maps) for tab in self._open_editor_tabs(url)):
+            return json.dumps({"error": "Commit or roll back uncommitted database changes before saving a copy"})
+        host = self.parent() if isinstance(self.parent(), QWidget) else None
+        target, _ = QFileDialog.getSaveFileName(
+            host,
+            "Save database copy",
+            str(source.with_name(f"{source.stem} copy{source.suffix}")),
+            "SQLite databases (*.sqlite *.db *.sqlite3);;All files (*)",
+        )
+        if not target:
+            return ""
+        destination = Path(target).resolve()
+        if destination == source.resolve():
+            return json.dumps({"error": "Choose a different file so the current database is not overwritten"})
+        try:
+            shutil.copy2(source, destination)
+        except OSError as error:
+            return json.dumps({"error": f"Could not save database copy: {error}"})
+        return json.dumps({"path": str(destination)})
+
+    @Slot(str, result=str)
+    def replace_database_file(self, display_name: str) -> str:
+        """Copies a selected SQLite file into the project and assigns it to a Data Store."""
+        data = self._load_raw()
+        item = data.get("items", {}).get(display_name)
+        if item is None or item.get("type") != "Data Store":
+            return json.dumps({"error": f"No Data Store named {display_name}"})
+        url = item.get("url") or {}
+        if url.get("dialect") != "sqlite":
+            return json.dumps({"error": "Only SQLite Data Stores can use a database file"})
+
+        library_dir = self._project_dir / PROJECT_CONFIG_DIR_NAME / "databases"
+        initial_dir = library_dir if library_dir.is_dir() else self._project_dir
+        host = self.parent() if isinstance(self.parent(), QWidget) else None
+        file_path, _ = QFileDialog.getOpenFileName(
+            host,
+            "Choose database file",
+            str(initial_dir),
+            "SQLite databases (*.sqlite *.db *.sqlite3);;All files (*)",
+        )
+        if not file_path:
+            return ""
+        source = Path(file_path).resolve()
+        if not source.is_file():
+            return json.dumps({"error": f"Database file does not exist: {source}"})
+
+        copied_path = None
+        try:
+            library_dir.mkdir(parents=True, exist_ok=True)
+            if source.is_relative_to(library_dir.resolve()):
+                destination = source
+            else:
+                destination = library_dir / source.name
+                index = 2
+                while destination.exists():
+                    destination = library_dir / f"{source.stem} ({index}){source.suffix}"
+                    index += 1
+                shutil.copy2(source, destination)
+                copied_path = destination
+            item["url"] = {**url, "database": serialize_path(str(destination), str(self._project_dir))}
+            self._save(data)
+        except OSError as error:
+            if copied_path is not None:
+                try:
+                    copied_path.unlink()
+                except OSError as cleanup_error:
+                    error = OSError(f"{error}; also failed to remove {copied_path}: {cleanup_error}")
+            return json.dumps({"error": f"Could not import database file: {error}"})
+        return json.dumps({"url": _data_store_url(item["url"], str(self._project_dir))})
 
     @Slot(str, result=str)
     def get_database_contents(self, url: str) -> str:

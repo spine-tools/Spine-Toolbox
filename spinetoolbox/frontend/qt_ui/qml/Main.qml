@@ -27,6 +27,30 @@ Rectangle {
     property string setupStatusKind: "info"
     property bool setupRunning: false
 
+    Dialog {
+        id: databaseFileErrorDialog
+
+        anchors.centerIn: parent
+        modal: true
+        width: 380
+        title: "Could not change database file"
+        standardButtons: Dialog.Ok
+
+        property string message: ""
+
+        contentItem: Label {
+            text: databaseFileErrorDialog.message
+            wrapMode: Text.WordWrap
+            padding: 12
+        }
+    }
+
+    function showDatabaseMessage(title, message) {
+        databaseFileErrorDialog.title = title
+        databaseFileErrorDialog.message = message
+        databaseFileErrorDialog.open()
+    }
+
     // transient banner shown while/after a workflow run; status is "info", "success" or "error"
     property string runStatusMessage: ""
     property string runStatusKind: "info"
@@ -37,6 +61,36 @@ Rectangle {
     property bool hasUnselectedScenarios: {
         var connections = root.workflow.connections || []
         return connections.some(function (connection) { return connection.filter_state === "error" })
+    }
+
+    function changeDatabaseFile(displayName) {
+        root.selectOnly(displayName)
+        var raw = projectBridge.replace_database_file(displayName)
+        if (!raw)
+            return
+
+        var result = JSON.parse(raw)
+        if (result.error) {
+            root.showDatabaseMessage("Could not change database file", result.error)
+            return
+        }
+
+        root.currentDataStore = displayName
+        root.dataStores = JSON.parse(projectBridge.get_data_stores("data"))
+        root.selectedDataStoreFile = projectBridge.get_data_store_database_file(displayName)
+    }
+
+    function saveDatabaseCopy(displayName) {
+        var raw = projectBridge.save_database_copy(displayName)
+        if (!raw)
+            return
+
+        var result = JSON.parse(raw)
+        if (result.error) {
+            root.showDatabaseMessage("Could not save database copy", result.error)
+            return
+        }
+        root.showDatabaseMessage("Database copy saved", "Saved copy to:\n" + result.path)
     }
 
     // installs/runs a project's bundled setup script automatically, if it has one
@@ -180,8 +234,21 @@ Rectangle {
 
     // names of the currently selected cards, so a drag on any one of them moves the whole group
     property var selectedNames: ({})
+    readonly property string selectedDataStoreName: {
+        var names = Object.keys(root.selectedNames)
+        if (names.length !== 1)
+            return ""
+        var card = root.nodeItems[names[0]]
+        return card && card.subtitle === "Data Store" ? names[0] : ""
+    }
+    property string selectedDataStoreFile: ""
     property rect rubberRect: Qt.rect(0, 0, 0, 0)
     property bool rubberActive: false
+
+    onSelectedDataStoreNameChanged: {
+        root.selectedDataStoreFile = selectedDataStoreName && typeof projectBridge !== "undefined"
+                ? projectBridge.get_data_store_database_file(selectedDataStoreName) : ""
+    }
 
     function clearSelection() {
         root.selectedNames = ({})
@@ -1472,6 +1539,82 @@ Rectangle {
                         }
                     }
 
+                    Rectangle {
+                        id: dataStoreInspector
+
+                        visible: root.currentView === "workflow" && root.selectedDataStoreName !== ""
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 76
+                        anchors.rightMargin: 24
+                        width: 350
+                        height: inspectorContent.implicitHeight + 28
+                        radius: 10
+                        color: "#ffffff"
+                        border.color: "#d8e2dc"
+                        z: 50
+
+                        ColumnLayout {
+                            id: inspectorContent
+
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 8
+
+                            Label {
+                                text: "Selected Data Store"
+                                font.pixelSize: 12
+                                opacity: 0.65
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.selectedDataStoreName
+                                font.pixelSize: 15
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+
+                            Label {
+                                text: "Database file"
+                                font.pixelSize: 12
+                                opacity: 0.65
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.selectedDataStoreFile || "No SQLite database file configured"
+                                wrapMode: Text.WrapAnywhere
+                                font.pixelSize: 12
+                                color: "#334155"
+                            }
+
+                            Button {
+                                Layout.fillWidth: true
+                                text: "Purge database..."
+                                onClicked: projectBridge.purge_data_store(root.selectedDataStoreName)
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: "Save copy..."
+                                    enabled: root.selectedDataStoreFile !== ""
+                                    onClicked: root.saveDatabaseCopy(root.selectedDataStoreName)
+                                }
+
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: "Change file..."
+                                    onClicked: root.changeDatabaseFile(root.selectedDataStoreName)
+                                }
+                            }
+                        }
+                    }
+
                     // -------------------------------------------------
                     // Floating add button
                     // -------------------------------------------------
@@ -2629,6 +2772,11 @@ Rectangle {
             MenuItem {
                 text: "Purge database..."
                 onTriggered: projectBridge.purge_data_store(card.nodeName)
+            }
+
+            MenuItem {
+                text: "Change database file..."
+                onTriggered: root.changeDatabaseFile(card.nodeName)
             }
         }
 
