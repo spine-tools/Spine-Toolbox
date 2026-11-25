@@ -2438,6 +2438,7 @@ Rectangle {
         property bool isStack: false
         property string nodeName: ""
         property bool selected: false
+        readonly property bool hasDoubleClickAction: subtitle === "Data Connection" || subtitle === "Data Store"
 
         property real designX: 0
         property real designY: 0
@@ -2484,7 +2485,7 @@ Rectangle {
             return filtered > 0
         }
 
-        color: active ? "#ffffff" : "#e5e7eb"
+        color: hasDoubleClickAction && hovered ? "#f0fdf4" : active ? "#ffffff" : "#e5e7eb"
 
         // a card that will actually run (filters chosen) gets a bold green highlight so the active
         // path through a multi-branch workflow is traceable
@@ -2495,6 +2496,8 @@ Rectangle {
 
         border.color: selected
                       ? "#2563eb"
+                      : hasDoubleClickAction && hovered
+                        ? accent
                       : active
                         ? "#2f6b4a"
                         : (hovered ? accent : "#e2e8f0")
@@ -2586,7 +2589,7 @@ Rectangle {
             }
         }
 
-        scale: hovered ? 1.015 : 1
+        scale: hovered && hasDoubleClickAction ? 1.015 : 1
         z: dragArea.drag.active ? 10 : 1
 
         Behavior on scale {
@@ -2634,7 +2637,8 @@ Rectangle {
             anchors.fill: parent
 
             hoverEnabled: true
-            cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+            cursorShape: drag.active ? Qt.ClosedHandCursor
+                        : card.hasDoubleClickAction ? Qt.PointingHandCursor : Qt.OpenHandCursor
 
             drag.target: card
             drag.axis: Drag.XAndYAxis
@@ -2784,8 +2788,6 @@ Rectangle {
             visible: card.hovered && text !== ""
             text: {
                 // item-specific guidance for double-click actions
-                if (card.title === "Excel input")
-                    return "Double-click to choose the Excel input file"
                 if (card.subtitle === "Data Connection")
                     return "Double-click to open the data connection directory"
                 if (card.subtitle === "Data Store")
