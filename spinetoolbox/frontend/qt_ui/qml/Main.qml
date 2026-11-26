@@ -1493,16 +1493,25 @@ Rectangle {
                         anchors.right: parent.right
 
                         anchors.margins: 24
+                        spacing: 8
 
-                        Item {
-                            Layout.fillWidth: true
+                        Label {
+                            visible: root.chainList.length > 0
+                            text: "Chain to run"
+                            font.pixelSize: 18
+                            font.bold: true
+                            color: "#1e3a2f"
                         }
 
                         Button {
                             id: chainBox
 
                             visible: root.chainList.length > 0
-                            implicitWidth: 220
+                            Layout.preferredWidth: 260
+                            Layout.minimumWidth: 100
+                            Layout.maximumWidth: 260
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 40
 
                             ToolTip.visible: hovered
                             ToolTip.text: "Chains highlighted on the canvas; Run runs the highlighted chains"
@@ -1514,6 +1523,32 @@ Rectangle {
                                     return root.selectedChains.length + " chains"
                                 var chain = root.chainList.find(function (c) { return c.key === root.selectedChains[0] })
                                 return chain ? chain.name : root.selectedChains[0]
+                            }
+
+                            contentItem: RowLayout {
+                                spacing: 8
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: chainBox.text
+                                    font.pixelSize: 14
+                                    elide: Text.ElideRight
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: "#1f2937"
+                                }
+
+                                Label {
+                                    text: "\u25be"
+                                    font.pixelSize: 16
+                                    color: "#1f2937"
+                                }
+                            }
+
+                            background: Rectangle {
+                                radius: 5
+                                color: chainBox.down ? "#dbeafe" : chainBox.hovered ? "#eff6ff" : "#ffffff"
+                                border.color: "#64748b"
+                                border.width: 1
                             }
 
                             onClicked: chainMenu.popup(chainBox, 0, chainBox.height)
@@ -1534,6 +1569,10 @@ Rectangle {
                                     }
                                 }
                             }
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
                         }
 
                         ToolButton {
