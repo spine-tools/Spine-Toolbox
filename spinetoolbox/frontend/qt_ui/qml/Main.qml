@@ -1202,7 +1202,11 @@ Rectangle {
                     Flickable {
                         id: designFlick
 
-                        anchors.fill: parent
+                        anchors.top: canvasHeader.bottom
+                        anchors.topMargin: 16
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
 
                         contentWidth: Math.max(width, root.designContentWidth * root.cardScale)
                         contentHeight: Math.max(height, root.designContentHeight * root.cardScale)
@@ -1484,10 +1488,12 @@ Rectangle {
                     }
 
                     // -------------------------------------------------
-                    // Canvas header (overlays the scrollable canvas)
+                    // Canvas header
                     // -------------------------------------------------
 
                     RowLayout {
+                        id: canvasHeader
+
                         anchors.top: parent.top
                         anchors.left: parent.left
                         anchors.right: parent.right
