@@ -1699,24 +1699,6 @@ Rectangle {
                     }
 
                     // -------------------------------------------------
-                    // Floating add button
-                    // -------------------------------------------------
-
-                    RoundButton {
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-
-                        anchors.rightMargin: 28
-                        anchors.bottomMargin: 28
-
-                        text: "+"
-                        font.pixelSize: 22
-
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Add item"
-                    }
-
-                    // -------------------------------------------------
                     // Link filter dialog (click on a connection's filter badge): checklist of the
                     // scenarios/alternatives online for that link, with a notice when a required
                     // filter has nothing checked
