@@ -43,6 +43,27 @@ def test_stack_is_placed_at_member_connected_outside_the_stack(workflow: dict) -
     assert (stack["x"], stack["y"]) == (100.0, 40.0)
 
 
+def test_stacks_report_data_stores_and_data_connections_among_their_members(
+    tmp_path: Path, application: QCoreApplication
+) -> None:
+    project = {
+        "project": {"stacks": {"group": {"name": "Group", "items": ["Source", "Store"]}}},
+        "items": {
+            "Source": _item("Data Connection", 0.0, 0.0),
+            "Store": _item("Data Store", 100.0, 0.0),
+        },
+    }
+    config_file = tmp_path / PROJECT_CONFIG_DIR_NAME / PROJECT_FILENAME
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(json.dumps(project), encoding="utf-8")
+
+    stack = json.loads(ProjectBridge(tmp_path).get_workflow())["items"][0]
+
+    assert stack["name"] == "Group"
+    assert stack["has_data_store"]
+    assert stack["has_data_connection"]
+
+
 def test_connections_keep_design_view_anchors(workflow: dict) -> None:
     connection = workflow["connections"][0]
     assert (connection["from"], connection["to"]) == ("Group", "Store")

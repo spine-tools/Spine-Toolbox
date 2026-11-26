@@ -78,6 +78,20 @@ def _save_data_store(bridge: ProjectBridge, url: str) -> None:
     )
 
 
+def _save_data_connection(bridge: ProjectBridge, paths: list[Path]) -> None:
+    bridge._save(
+        {
+            "project": {"version": LATEST_PROJECT_VERSION, "settings": {}},
+            "items": {
+                "Input data": {
+                    "type": "Data Connection",
+                    "file_references": [serialize_path(str(path), str(bridge._project_dir)) for path in paths],
+                }
+            },
+        }
+    )
+
+
 def test_added_alternative_is_listed_and_marks_session_dirty(bridge: ProjectBridge, url: str) -> None:
     state = json.loads(bridge.add_item(url, "alternative", json.dumps({"name": "Light"})))
     assert state == {"dirty": True, "can_undo": True, "can_redo": False}
@@ -298,3 +312,34 @@ def test_save_database_copy_preserves_the_current_database(bridge: ProjectBridge
     assert result == {"path": str(destination)}
     assert destination.read_bytes() == original_contents
     assert source.read_bytes() == original_contents
+
+
+def test_get_data_connection_file_returns_first_reference(bridge: ProjectBridge, tmp_path: Path) -> None:
+    current_file = tmp_path / "input.csv"
+    other_file = tmp_path / "other.csv"
+    _save_data_connection(bridge, [current_file, other_file])
+    assert Path(bridge.get_data_connection_file("Input data")) == current_file
+
+
+def test_change_data_connection_file_replaces_only_the_first_reference(bridge: ProjectBridge, tmp_path: Path) -> None:
+    current_file = tmp_path / "input.csv"
+    other_file = tmp_path / "other.csv"
+    new_file = tmp_path / "replacement.csv"
+    current_file.touch()
+    other_file.touch()
+    new_file.touch()
+    _save_data_connection(bridge, [current_file, other_file])
+
+    with patch(
+        "spinetoolbox.frontend.qt_ui.project_bridge.QFileDialog.getOpenFileName",
+        return_value=(str(new_file), ""),
+    ):
+        result = json.loads(bridge.change_data_connection_file("Input data"))
+
+    assert result == {"path": str(new_file)}
+    data = bridge._load_raw()
+    references = data["items"]["Input data"]["file_references"]
+    assert [Path(deserialize_path(reference, str(bridge._project_dir))) for reference in references] == [
+        new_file,
+        other_file,
+    ]

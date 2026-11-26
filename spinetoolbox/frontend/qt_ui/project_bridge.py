@@ -996,7 +996,18 @@ class ProjectBridge(QObject):
                 continue
             x, y = self._stack_position(data, members)
             display_name = stack.get("name", stack_key)
-            items.append({"name": display_name, "type": "Stack", "x": x, "y": y, "subtitle": "Stack"})
+            member_types = {raw_items[name].get("type") for name in members}
+            items.append(
+                {
+                    "name": display_name,
+                    "type": "Stack",
+                    "x": x,
+                    "y": y,
+                    "subtitle": "Stack",
+                    "has_data_store": "Data Store" in member_types,
+                    "has_data_connection": "Data Connection" in member_types,
+                }
+            )
         for name, item in raw_items.items():
             if resolve(name) != name:
                 continue
@@ -1008,6 +1019,8 @@ class ProjectBridge(QObject):
                     "x": item.get("x", 0.0),
                     "y": item.get("y", 0.0),
                     "subtitle": item_type,
+                    "has_data_store": item_type == "Data Store",
+                    "has_data_connection": item_type == "Data Connection",
                 }
             )
 
@@ -1584,3 +1597,48 @@ class ProjectBridge(QObject):
         item["file_references"] = [serialize_path(local_path, str(self._project_dir))]
         self._save(data)
         return os.path.basename(local_path)
+
+    @Slot(str, result=str)
+    def get_data_connection_file(self, display_name: str) -> str:
+        """Returns the first file reference of a Data Connection."""
+        found = self._stack_member_of_type(self._load(), display_name, "Data Connection")
+        if found is None:
+            return ""
+        _name, item = found
+        references = item.get("file_references") or item.get("references") or []
+        if not references:
+            return ""
+        return deserialize_path(references[0], str(self._project_dir))
+
+    @Slot(str, result=str)
+    def change_data_connection_file(self, display_name: str) -> str:
+        """Replaces the first file reference of a Data Connection with a file chosen by the user."""
+        data = self._load_raw()
+        found = self._stack_member_of_type(data, display_name, "Data Connection")
+        if found is None:
+            return json.dumps({"error": f"No Data Connection named {display_name}"})
+        name, item = found
+        references = item.get("file_references") or item.get("references") or []
+        current_path = deserialize_path(references[0], str(self._project_dir)) if references else ""
+        initial_dir = Path(current_path).parent if current_path else self._resolve_item_directory(name, item)
+        if initial_dir is None or not initial_dir.is_dir():
+            initial_dir = self._project_dir
+        host = self.parent() if isinstance(self.parent(), QWidget) else None
+        file_path, _ = QFileDialog.getOpenFileName(host, "Choose data file", str(initial_dir), "All files (*)")
+        if not file_path:
+            return ""
+        if not Path(file_path).is_file():
+            return json.dumps({"error": f"Data file does not exist: {file_path}"})
+
+        updated_references = list(references)
+        reference = serialize_path(file_path, str(self._project_dir))
+        if updated_references:
+            updated_references[0] = reference
+        else:
+            updated_references.append(reference)
+        item["file_references"] = updated_references
+        try:
+            self._save(data)
+        except OSError as error:
+            return json.dumps({"error": f"Could not update Data Connection: {error}"})
+        return json.dumps({"path": str(Path(file_path).resolve())})

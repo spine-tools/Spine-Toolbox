@@ -28,7 +28,7 @@ Rectangle {
     property bool setupRunning: false
 
     Dialog {
-        id: databaseFileErrorDialog
+        id: actionMessageDialog
 
         anchors.centerIn: parent
         modal: true
@@ -39,16 +39,16 @@ Rectangle {
         property string message: ""
 
         contentItem: Label {
-            text: databaseFileErrorDialog.message
+            text: actionMessageDialog.message
             wrapMode: Text.WordWrap
             padding: 12
         }
     }
 
-    function showDatabaseMessage(title, message) {
-        databaseFileErrorDialog.title = title
-        databaseFileErrorDialog.message = message
-        databaseFileErrorDialog.open()
+    function showActionMessage(title, message) {
+        actionMessageDialog.title = title
+        actionMessageDialog.message = message
+        actionMessageDialog.open()
     }
 
     // transient banner shown while/after a workflow run; status is "info", "success" or "error"
@@ -71,7 +71,7 @@ Rectangle {
 
         var result = JSON.parse(raw)
         if (result.error) {
-            root.showDatabaseMessage("Could not change database file", result.error)
+            root.showActionMessage("Could not change database file", result.error)
             return
         }
 
@@ -87,10 +87,24 @@ Rectangle {
 
         var result = JSON.parse(raw)
         if (result.error) {
-            root.showDatabaseMessage("Could not save database copy", result.error)
+            root.showActionMessage("Could not save database copy", result.error)
             return
         }
-        root.showDatabaseMessage("Database copy saved", "Saved copy to:\n" + result.path)
+        root.showActionMessage("Database copy saved", "Saved copy to:\n" + result.path)
+    }
+
+    function changeDataConnectionFile(displayName) {
+        root.selectOnly(displayName)
+        var raw = projectBridge.change_data_connection_file(displayName)
+        if (!raw)
+            return
+
+        var result = JSON.parse(raw)
+        if (result.error) {
+            root.showActionMessage("Could not change data file", result.error)
+            return
+        }
+        root.selectedDataConnectionFile = result.path
     }
 
     // installs/runs a project's bundled setup script automatically, if it has one
@@ -239,15 +253,28 @@ Rectangle {
         if (names.length !== 1)
             return ""
         var card = root.nodeItems[names[0]]
-        return card && card.subtitle === "Data Store" ? names[0] : ""
+        return card && card.hasDataStore ? names[0] : ""
+    }
+    readonly property string selectedDataConnectionName: {
+        var names = Object.keys(root.selectedNames)
+        if (names.length !== 1)
+            return ""
+        var card = root.nodeItems[names[0]]
+        return card && card.hasDataConnection ? names[0] : ""
     }
     property string selectedDataStoreFile: ""
+    property string selectedDataConnectionFile: ""
     property rect rubberRect: Qt.rect(0, 0, 0, 0)
     property bool rubberActive: false
 
     onSelectedDataStoreNameChanged: {
         root.selectedDataStoreFile = selectedDataStoreName && typeof projectBridge !== "undefined"
                 ? projectBridge.get_data_store_database_file(selectedDataStoreName) : ""
+    }
+
+    onSelectedDataConnectionNameChanged: {
+        root.selectedDataConnectionFile = selectedDataConnectionName && typeof projectBridge !== "undefined"
+                ? projectBridge.get_data_connection_file(selectedDataConnectionName) : ""
     }
 
     function clearSelection() {
@@ -338,7 +365,7 @@ Rectangle {
     // name -> {x, y} design position of every card the user has moved, kept in the project's user mode file
     property var savedPositions: ({})
 
-    // chains highlighted on the canvas, none means the whole workflow; chainList holds {key, name} of the defined chains
+    // chains highlighted on the canvas; at least one stays selected when chains are defined
     property var selectedChains: []
     // the selected chain keys as one key for the bridge
     readonly property string currentChain: root.selectedChains.join("\u001f")
@@ -381,6 +408,8 @@ Rectangle {
             root.selectedChains = root.selectedChains.filter(function (key) {
                 return info.chains.some(function (chain) { return chain.key === key })
             })
+        if (root.selectedChains.length === 0 && root.chainList.length > 0)
+            root.selectedChains = [root.defaultChain || root.chainList[0].key]
     }
 
     function savePositions() {
@@ -390,11 +419,11 @@ Rectangle {
 
     // adds the chain to the highlighted ones or removes it; "" clears the selection
     function toggleChain(key) {
-        if (!key)
-            root.selectedChains = []
-        else if (root.selectedChains.indexOf(key) >= 0)
+        if (root.selectedChains.indexOf(key) >= 0) {
+            if (root.selectedChains.length === 1)
+                return
             root.selectedChains = root.selectedChains.filter(function (selected) { return selected !== key })
-        else
+        } else
             root.selectedChains = root.selectedChains.concat([key])
         root.loadChainMembers()
         root.loadStoreWarnings()
@@ -1346,6 +1375,8 @@ Rectangle {
                                 iconText: root.iconForType(modelData.type)
                                 accent: root.accentForType(modelData.type)
                                 isStack: modelData.type === "Stack"
+                                hasDataStore: modelData.has_data_store
+                                hasDataConnection: modelData.has_data_connection
                                 nodeName: modelData.name
                                 selected: root.selectedNames[modelData.name] === true
                                 opacity: root.isDimmed(modelData.name) ? 0.35 : 1
@@ -1478,7 +1509,7 @@ Rectangle {
 
                             text: {
                                 if (root.selectedChains.length === 0)
-                                    return "All items"
+                                    return "Choose chain"
                                 if (root.selectedChains.length > 1)
                                     return root.selectedChains.length + " chains"
                                 var chain = root.chainList.find(function (c) { return c.key === root.selectedChains[0] })
@@ -1490,13 +1521,6 @@ Rectangle {
                             Menu {
                                 id: chainMenu
 
-                                MenuItem {
-                                    text: "All items"
-                                    checkable: true
-                                    checked: root.selectedChains.length === 0
-                                    onTriggered: root.toggleChain("")
-                                }
-
                                 Repeater {
                                     model: root.chainList
 
@@ -1505,6 +1529,7 @@ Rectangle {
                                                                                   : modelData.name
                                         checkable: true
                                         checked: root.selectedChains.indexOf(modelData.key) >= 0
+                                        enabled: !checked || root.selectedChains.length > 1
                                         onTriggered: root.toggleChain(modelData.key)
                                     }
                                 }
@@ -1611,6 +1636,64 @@ Rectangle {
                                     text: "Change file..."
                                     onClicked: root.changeDatabaseFile(root.selectedDataStoreName)
                                 }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        id: dataConnectionInspector
+
+                        visible: root.currentView === "workflow" && root.selectedDataConnectionName !== ""
+                        anchors.top: root.selectedDataStoreName !== "" ? dataStoreInspector.bottom : parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: root.selectedDataStoreName !== "" ? 12 : 76
+                        anchors.rightMargin: 24
+                        width: 350
+                        height: connectionInspectorContent.implicitHeight + 28
+                        radius: 10
+                        color: "#ffffff"
+                        border.color: "#d8e2dc"
+                        z: 50
+
+                        ColumnLayout {
+                            id: connectionInspectorContent
+
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 8
+
+                            Label {
+                                text: "Selected Data Connection"
+                                font.pixelSize: 12
+                                opacity: 0.65
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.selectedDataConnectionName
+                                font.pixelSize: 15
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+
+                            Label {
+                                text: "Data file path"
+                                font.pixelSize: 12
+                                opacity: 0.65
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.selectedDataConnectionFile || "No file path configured"
+                                wrapMode: Text.WrapAnywhere
+                                font.pixelSize: 12
+                                color: "#334155"
+                            }
+
+                            Button {
+                                Layout.fillWidth: true
+                                text: "Change file..."
+                                onClicked: root.changeDataConnectionFile(root.selectedDataConnectionName)
                             }
                         }
                     }
@@ -2436,9 +2519,12 @@ Rectangle {
         property string iconText: ""
         property string accent: "#3b82f6"
         property bool isStack: false
+        property bool hasDataStore: false
+        property bool hasDataConnection: false
         property string nodeName: ""
         property bool selected: false
-        readonly property bool hasDoubleClickAction: subtitle === "Data Connection" || subtitle === "Data Store"
+        readonly property bool hasSingleClickAction: hasDataStore || hasDataConnection
+        readonly property string clickInstructions: subtitle === "Data Connection" ? "Double-click: folder" : ""
 
         property real designX: 0
         property real designY: 0
@@ -2485,26 +2571,24 @@ Rectangle {
             return filtered > 0
         }
 
-        color: hasDoubleClickAction && hovered ? "#f0fdf4" : active ? "#ffffff" : "#e5e7eb"
+        color: hasSingleClickAction && hovered ? "#dbeafe"
+                : !active ? "#e5e7eb"
+                : hasSingleClickAction ? "#eff6ff" : "#ffffff"
 
         // a card that will actually run (filters chosen) gets a bold green highlight so the active
         // path through a multi-branch workflow is traceable
 
-        // stacks and plain items share the same neutral default look; only active/selection state
-        // (not item kind) should stand out, so the accent color here is type-coded only for hover/icons
         property bool active: !filtersUnchosen
 
         border.color: selected
                       ? "#2563eb"
-                      : hasDoubleClickAction && hovered
-                        ? accent
                       : active
                         ? "#2f6b4a"
-                        : (hovered ? accent : "#e2e8f0")
+                        : hasSingleClickAction ? "#3b82f6" : "#e2e8f0"
 
         border.width: (selected || active)
                       ? 3
-                      : (hovered ? 2 : 1)
+                      : (hasSingleClickAction ? 2 : 1)
 
         property bool hovered: false
 
@@ -2589,7 +2673,7 @@ Rectangle {
             }
         }
 
-        scale: hovered && hasDoubleClickAction ? 1.015 : 1
+        scale: hovered && hasSingleClickAction ? 1.015 : 1
         z: dragArea.drag.active ? 10 : 1
 
         Behavior on scale {
@@ -2638,7 +2722,7 @@ Rectangle {
 
             hoverEnabled: true
             cursorShape: drag.active ? Qt.ClosedHandCursor
-                        : card.hasDoubleClickAction ? Qt.PointingHandCursor : Qt.OpenHandCursor
+                        : card.hasSingleClickAction ? Qt.PointingHandCursor : Qt.OpenHandCursor
 
             drag.target: card
             drag.axis: Drag.XAndYAxis
@@ -2786,14 +2870,7 @@ Rectangle {
 
         ToolTip {
             visible: card.hovered && text !== ""
-            text: {
-                // item-specific guidance for double-click actions
-                if (card.subtitle === "Data Connection")
-                    return "Double-click to open the data connection directory"
-                if (card.subtitle === "Data Store")
-                    return "Double-click to open in the database editor"
-                return ""
-            }
+            text: card.clickInstructions
         }
 
 
@@ -2808,11 +2885,12 @@ Rectangle {
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.margins: 11
+                anchors.margins: card.hasSingleClickAction ? 6 : 11
+                spacing: 4
 
                 Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: card.hasSingleClickAction ? 16 : 28
+                    Layout.preferredHeight: Layout.preferredWidth
 
                     radius: 8
 
@@ -2824,31 +2902,28 @@ Rectangle {
                         text: card.iconText
 
                         color: "white"
-                        font.pixelSize: 14
+                        font.pixelSize: card.hasSingleClickAction ? 12 : 14
                         font.bold: true
                     }
                 }
 
                 Label {
+                    Layout.fillWidth: true
                     text: card.subtitle
 
                     visible: card.subtitle.length > 0
 
-                    font.pixelSize: 11
+                    font.pixelSize: card.hasSingleClickAction ? 10 : 11
                     opacity: 0.6
 
                     elide: Text.ElideRight
-                }
-
-                Item {
-                    Layout.fillWidth: true
                 }
 
                 Label {
                     text: "⋮"
 
                     opacity: 0.4
-                    font.pixelSize: 13
+                    font.pixelSize: card.hasSingleClickAction ? 12 : 13
                 }
             }
 
@@ -2865,12 +2940,13 @@ Rectangle {
 
                     Layout.fillWidth: true
 
-                    font.pixelSize: 13
+                    font.pixelSize: card.hasSingleClickAction ? 12 : 13
                     font.bold: true
 
                     elide: Text.ElideRight
                 }
             }
+
         }
     }
 }
