@@ -81,8 +81,8 @@ class GroupFrameItem(QGraphicsRectItem):
         if not stack:
             return super().mousePressEvent(event)
         member_names = set(stack.get("items", []))
-        # Clear existing selection and select matching icons
-        scene.clearSelection()
+        if not event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            scene.clearSelection()
         for item in scene.items():
             if isinstance(item, ProjectItemIcon) and item.name() in member_names:
                 item.setSelected(True)
