@@ -361,7 +361,7 @@
      <item>
       <widget class="QLabel" name="label_chains_help">
        <property name="text">
-        <string>Select items in Design View and click New. User Mode shows one chain at a time.</string>
+        <string>Select a chain to see its items in Design View. Select items in Design View and click New to create a chain.</string>
        </property>
        <property name="wordWrap">
         <bool>true</bool>
@@ -380,16 +380,6 @@
          </property>
          <property name="text">
           <string>New</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_chain_update">
-         <property name="toolTip">
-          <string>Replace the chain's items with the items selected in Design View</string>
-         </property>
-         <property name="text">
-          <string>Update</string>
          </property>
         </widget>
        </item>
@@ -414,6 +404,44 @@
         <widget class="QPushButton" name="pushButton_chain_delete">
          <property name="text">
           <string>Delete</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QLabel" name="label_chain_items">
+       <property name="text">
+        <string>Items in selected chain</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QListWidget" name="listWidget_chain_items">
+       <property name="selectionMode">
+        <enum>QAbstractItemView::ExtendedSelection</enum>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <layout class="QHBoxLayout" name="horizontalLayout_chain_items">
+       <item>
+        <widget class="QPushButton" name="pushButton_chain_add_items">
+         <property name="toolTip">
+          <string>Add the items selected in Design View to the chain</string>
+         </property>
+         <property name="text">
+          <string>Add selected items</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="pushButton_chain_remove_items">
+         <property name="toolTip">
+          <string>Remove selected items from the chain, not from the project</string>
+         </property>
+         <property name="text">
+          <string>Remove selected items</string>
          </property>
         </widget>
        </item>

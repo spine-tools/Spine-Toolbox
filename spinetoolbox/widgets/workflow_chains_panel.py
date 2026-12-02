@@ -14,7 +14,7 @@
 
 import json
 import typing
-from PySide6.QtCore import QObject, Qt, Slot
+from PySide6.QtCore import QObject, QSignalBlocker, Qt, Slot
 from PySide6.QtWidgets import QInputDialog, QListWidgetItem, QMessageBox
 from ..project_commands import SetChainsCommand
 from ..project_item_icon import ProjectItemIcon
@@ -33,30 +33,68 @@ class WorkflowChainsPanel(QObject):
         self._toolbox = toolbox
         ui = toolbox.ui
         self._list = ui.listWidget_chains
-        self._list.setToolTip("Double-click a chain to select its items in Design View")
-        self._list.itemDoubleClicked.connect(self._select_chain_items)
-        self._list.itemSelectionChanged.connect(self._update_buttons)
+        self._items = ui.listWidget_chain_items
+        self._list.setToolTip("Click a chain to select its items in Design View")
+        self._list.itemClicked.connect(self._select_chain_items)
+        self._list.itemSelectionChanged.connect(self._chain_selection_changed)
+        self._items.itemSelectionChanged.connect(self._update_buttons)
         ui.pushButton_chain_new.clicked.connect(self._new_chain)
-        ui.pushButton_chain_update.clicked.connect(self._update_chain)
         ui.pushButton_chain_rename.clicked.connect(self._rename_chain)
         ui.pushButton_chain_default.clicked.connect(self._toggle_default)
         ui.pushButton_chain_delete.clicked.connect(self._delete_chain)
+        ui.pushButton_chain_add_items.clicked.connect(self._add_items)
+        ui.pushButton_chain_remove_items.clicked.connect(self._remove_items)
+        toolbox.undo_stack.indexChanged.connect(self.refresh)
         self.refresh()
 
     @Slot()
     def refresh(self) -> None:
         project = self._toolbox.project()
         current_key = self._current_key()
-        self._list.clear()
-        if project is not None:
-            for key, chain in project.chains.items():
-                label = chain["name"] + (" (default)" if key == project.default_chain else "")
-                item = QListWidgetItem(label)
-                item.setData(_KEY_ROLE, key)
-                self._list.addItem(item)
-                if key == current_key:
-                    self._list.setCurrentItem(item)
+        previous_names = [self._items.item(i).data(_KEY_ROLE) for i in range(self._items.count())]
+        with QSignalBlocker(self._list):
+            self._list.clear()
+            if project is not None:
+                for key, chain in project.chains.items():
+                    label = chain["name"] + (" (default)" if key == project.default_chain else "")
+                    item = QListWidgetItem(label)
+                    item.setData(_KEY_ROLE, key)
+                    self._list.addItem(item)
+                    if key == current_key:
+                        self._list.setCurrentItem(item)
+        self._populate_items()
+        names = [self._items.item(i).data(_KEY_ROLE) for i in range(self._items.count())]
+        if self._current_key() is not None and names != previous_names:
+            self._select_chain_items(self._list.currentItem())
         self._update_buttons()
+
+    def _chain_selection_changed(self) -> None:
+        self._items.clearSelection()
+        self._populate_items()
+        if self._current_key() is not None:
+            self._select_chain_items(self._list.currentItem())
+        self._update_buttons()
+
+    def _populate_items(self) -> None:
+        project = self._toolbox.project()
+        key = self._current_key()
+        selected_names = {item.data(_KEY_ROLE) for item in self._items.selectedItems()}
+        with QSignalBlocker(self._items):
+            self._items.clear()
+            if key is None:
+                return
+            names = dict.fromkeys(
+                name
+                for entry in project.chains[key]["entries"]
+                for name in (
+                    project.stacks.get(entry["stack"], {}).get("items", []) if "stack" in entry else [entry["item"]]
+                )
+            )
+            for name in names:
+                item = QListWidgetItem(name)
+                item.setData(_KEY_ROLE, name)
+                self._items.addItem(item)
+                item.setSelected(name in selected_names)
 
     def _current_key(self) -> str | None:
         item = self._list.currentItem()
@@ -68,19 +106,28 @@ class WorkflowChainsPanel(QObject):
         has_chain = self._current_key() is not None
         ui.pushButton_chain_new.setEnabled(has_project)
         for button in (
-            ui.pushButton_chain_update,
             ui.pushButton_chain_rename,
             ui.pushButton_chain_default,
             ui.pushButton_chain_delete,
         ):
             button.setEnabled(has_chain)
+        ui.pushButton_chain_add_items.setEnabled(has_chain and bool(self._addable_item_names()))
+        ui.pushButton_chain_remove_items.setEnabled(has_chain and bool(self._items.selectedItems()))
+
+    def _addable_item_names(self) -> list[str]:
+        """Returns project item names that are not yet in the selected chain."""
+        in_chain = {self._items.item(i).data(_KEY_ROLE) for i in range(self._items.count())}
+        return sorted(set(self._toolbox.project().all_item_names) - in_chain)
+
+    def _design_view_item_names(self) -> set[str]:
+        scene = self._toolbox.ui.graphicsView.scene()
+        return {item.name() for item in scene.selectedItems() if isinstance(item, ProjectItemIcon)}
 
     def _selected_entries(self) -> list[dict]:
         """Returns the chain entries for the items selected in Design View: a stack when all its members are
         selected, otherwise each selected item on its own."""
         project = self._toolbox.project()
-        scene = self._toolbox.ui.graphicsView.scene()
-        names = {item.name() for item in scene.selectedItems() if isinstance(item, ProjectItemIcon)}
+        names = self._design_view_item_names()
         entries = []
         for stack_key, stack in project.stacks.items():
             if names.issuperset(stack["items"]):
@@ -111,7 +158,9 @@ class WorkflowChainsPanel(QObject):
     def _new_chain(self, _checked: bool = False) -> None:
         entries = self._selected_entries()
         if not entries:
-            QMessageBox.information(self._toolbox, "No items selected", "Select the chain's items in Design View first.")
+            QMessageBox.information(
+                self._toolbox, "No items selected", "Select the chain's items in Design View first."
+            )
             return
         name = self._ask_name("New chain")
         if name is None:
@@ -125,17 +174,6 @@ class WorkflowChainsPanel(QObject):
         chains[key] = {"name": name, "entries": entries}
         # the first chain becomes the default so User Mode has something to open on
         self._push(chains, project.default_chain or key, f"add chain '{name}'")
-
-    @Slot(bool)
-    def _update_chain(self, _checked: bool = False) -> None:
-        key = self._current_key()
-        entries = self._selected_entries()
-        if not entries:
-            QMessageBox.information(self._toolbox, "No items selected", "Select the chain's items in Design View first.")
-            return
-        chains = self._copy_chains()
-        chains[key]["entries"] = entries
-        self._push(chains, self._toolbox.project().default_chain, f"update chain '{chains[key]['name']}'")
 
     @Slot(bool)
     def _rename_chain(self, _checked: bool = False) -> None:
@@ -162,6 +200,65 @@ class WorkflowChainsPanel(QObject):
         name = chains.pop(key)["name"]
         default_chain = None if project.default_chain == key else project.default_chain
         self._push(chains, default_chain, f"delete chain '{name}'")
+
+    @Slot(bool)
+    def _add_items(self, _checked: bool = False) -> None:
+        key = self._current_key()
+        in_chain = {self._items.item(i).data(_KEY_ROLE) for i in range(self._items.count())}
+        names = self._design_view_item_names() - in_chain
+        if not names:
+            QMessageBox.information(self._toolbox, "No items selected", "Select the items to add in Design View first.")
+            return
+        unconnected = self._unconnected_names(names)
+        if unconnected:
+            QMessageBox.warning(
+                self._toolbox,
+                "Cannot add items",
+                f"<b>{', '.join(sorted(unconnected))}</b> would not be connected to any other item in the chain.",
+            )
+            return
+        chains = self._copy_chains()
+        chains[key]["entries"].extend({"item": name} for name in sorted(names))
+        self._push(chains, self._toolbox.project().default_chain, f"add items to chain '{chains[key]['name']}'")
+
+    def _unconnected_names(self, names: set[str]) -> set[str]:
+        """Returns the names that would not be connected to the rest of the chain after adding all of `names`."""
+        project = self._toolbox.project()
+        in_chain = {self._items.item(i).data(_KEY_ROLE) for i in range(self._items.count())}
+        allowed = in_chain | names
+        neighbors: dict[str, set[str]] = {}
+        for connection in project.connections:
+            if connection.source in allowed and connection.destination in allowed:
+                neighbors.setdefault(connection.source, set()).add(connection.destination)
+                neighbors.setdefault(connection.destination, set()).add(connection.source)
+        # walk from the existing chain items; an empty chain accepts one connected cluster, seeded from one added item
+        frontier = sorted(in_chain) if in_chain else sorted(names)[:1]
+        seen = set(frontier)
+        while frontier:
+            for neighbor in neighbors.get(frontier.pop(), ()):
+                if neighbor not in seen:
+                    seen.add(neighbor)
+                    frontier.append(neighbor)
+        return names - seen
+
+    @Slot(bool)
+    def _remove_items(self, _checked: bool = False) -> None:
+        key = self._current_key()
+        names = {item.data(_KEY_ROLE) for item in self._items.selectedItems()}
+        project = self._toolbox.project()
+        chains = self._copy_chains()
+        entries = []
+        for entry in chains[key]["entries"]:
+            if "stack" in entry:
+                members = project.stacks.get(entry["stack"], {}).get("items", [])
+                if names.intersection(members):
+                    entries.extend({"item": name} for name in members if name not in names)
+                else:
+                    entries.append(entry)
+            elif entry["item"] not in names:
+                entries.append(entry)
+        chains[key]["entries"] = entries
+        self._push(chains, project.default_chain, f"remove items from chain '{chains[key]['name']}'")
 
     @Slot(QListWidgetItem)
     def _select_chain_items(self, list_item: QListWidgetItem) -> None:

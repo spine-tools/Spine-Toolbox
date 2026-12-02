@@ -27,12 +27,12 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
     QIcon, QImage, QKeySequence, QLinearGradient,
     QPainter, QPalette, QPixmap, QRadialGradient,
     QTransform)
-from PySide6.QtWidgets import (QApplication, QDockWidget, QFrame, QGraphicsView,
-    QHBoxLayout, QHeaderView, QLabel, QListWidget,
-    QListWidgetItem, QMainWindow, QMenu, QMenuBar,
-    QPushButton, QSizePolicy, QSplitter, QStatusBar,
-    QTabWidget, QToolButton, QTreeView, QVBoxLayout,
-    QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDockWidget, QFrame,
+    QGraphicsView, QHBoxLayout, QHeaderView, QLabel,
+    QListWidget, QListWidgetItem, QMainWindow, QMenu,
+    QMenuBar, QPushButton, QSizePolicy, QSplitter,
+    QStatusBar, QTabWidget, QToolButton, QTreeView,
+    QVBoxLayout, QWidget)
 
 from spinetoolbox.widgets.custom_qgraphicsviews import DesignQGraphicsView
 from spinetoolbox.widgets.custom_qtextbrowser import CustomQTextBrowser
@@ -360,11 +360,6 @@ class Ui_MainWindow(object):
 
         self.horizontalLayout_chains.addWidget(self.pushButton_chain_new)
 
-        self.pushButton_chain_update = QPushButton(self.dockWidgetContents_chains)
-        self.pushButton_chain_update.setObjectName(u"pushButton_chain_update")
-
-        self.horizontalLayout_chains.addWidget(self.pushButton_chain_update)
-
         self.pushButton_chain_rename = QPushButton(self.dockWidgetContents_chains)
         self.pushButton_chain_rename.setObjectName(u"pushButton_chain_rename")
 
@@ -382,6 +377,32 @@ class Ui_MainWindow(object):
 
 
         self.verticalLayout_chains.addLayout(self.horizontalLayout_chains)
+
+        self.label_chain_items = QLabel(self.dockWidgetContents_chains)
+        self.label_chain_items.setObjectName(u"label_chain_items")
+
+        self.verticalLayout_chains.addWidget(self.label_chain_items)
+
+        self.listWidget_chain_items = QListWidget(self.dockWidgetContents_chains)
+        self.listWidget_chain_items.setObjectName(u"listWidget_chain_items")
+        self.listWidget_chain_items.setSelectionMode(QAbstractItemView.ExtendedSelection)
+
+        self.verticalLayout_chains.addWidget(self.listWidget_chain_items)
+
+        self.horizontalLayout_chain_items = QHBoxLayout()
+        self.horizontalLayout_chain_items.setObjectName(u"horizontalLayout_chain_items")
+        self.pushButton_chain_add_items = QPushButton(self.dockWidgetContents_chains)
+        self.pushButton_chain_add_items.setObjectName(u"pushButton_chain_add_items")
+
+        self.horizontalLayout_chain_items.addWidget(self.pushButton_chain_add_items)
+
+        self.pushButton_chain_remove_items = QPushButton(self.dockWidgetContents_chains)
+        self.pushButton_chain_remove_items.setObjectName(u"pushButton_chain_remove_items")
+
+        self.horizontalLayout_chain_items.addWidget(self.pushButton_chain_remove_items)
+
+
+        self.verticalLayout_chains.addLayout(self.horizontalLayout_chain_items)
 
         self.dockWidget_chains.setWidget(self.dockWidgetContents_chains)
         MainWindow.addDockWidget(Qt.DockWidgetArea.TopDockWidgetArea, self.dockWidget_chains)
@@ -692,21 +713,26 @@ class Ui_MainWindow(object):
         self.label_no_console.setText(QCoreApplication.translate("MainWindow", u"Select an executing item to see its console", None))
         self.dockWidget_design_view.setWindowTitle(QCoreApplication.translate("MainWindow", u"Design View", None))
         self.dockWidget_chains.setWindowTitle(QCoreApplication.translate("MainWindow", u"Workflow Chains", None))
-        self.label_chains_help.setText(QCoreApplication.translate("MainWindow", u"Select items in Design View and click New. User Mode shows one chain at a time.", None))
+        self.label_chains_help.setText(QCoreApplication.translate("MainWindow", u"Select a chain to see its items in Design View. Select items in Design View and click New to create a chain.", None))
 #if QT_CONFIG(tooltip)
         self.pushButton_chain_new.setToolTip(QCoreApplication.translate("MainWindow", u"Create a chain from the items selected in Design View", None))
 #endif // QT_CONFIG(tooltip)
         self.pushButton_chain_new.setText(QCoreApplication.translate("MainWindow", u"New", None))
-#if QT_CONFIG(tooltip)
-        self.pushButton_chain_update.setToolTip(QCoreApplication.translate("MainWindow", u"Replace the chain's items with the items selected in Design View", None))
-#endif // QT_CONFIG(tooltip)
-        self.pushButton_chain_update.setText(QCoreApplication.translate("MainWindow", u"Update", None))
         self.pushButton_chain_rename.setText(QCoreApplication.translate("MainWindow", u"Rename", None))
 #if QT_CONFIG(tooltip)
         self.pushButton_chain_default.setToolTip(QCoreApplication.translate("MainWindow", u"The default chain is shown first in User Mode", None))
 #endif // QT_CONFIG(tooltip)
         self.pushButton_chain_default.setText(QCoreApplication.translate("MainWindow", u"Set default", None))
         self.pushButton_chain_delete.setText(QCoreApplication.translate("MainWindow", u"Delete", None))
+        self.label_chain_items.setText(QCoreApplication.translate("MainWindow", u"Items in selected chain", None))
+#if QT_CONFIG(tooltip)
+        self.pushButton_chain_add_items.setToolTip(QCoreApplication.translate("MainWindow", u"Add the items selected in Design View to the chain", None))
+#endif // QT_CONFIG(tooltip)
+        self.pushButton_chain_add_items.setText(QCoreApplication.translate("MainWindow", u"Add selected items", None))
+#if QT_CONFIG(tooltip)
+        self.pushButton_chain_remove_items.setToolTip(QCoreApplication.translate("MainWindow", u"Remove selected items from the chain, not from the project", None))
+#endif // QT_CONFIG(tooltip)
+        self.pushButton_chain_remove_items.setText(QCoreApplication.translate("MainWindow", u"Remove selected items", None))
         self.dockWidget_item.setWindowTitle(QCoreApplication.translate("MainWindow", u"Properties", None))
         self.label_no_selection.setText(QCoreApplication.translate("MainWindow", u"Select an item to view its properties", None))
         self.tabWidget_item_properties.setTabText(self.tabWidget_item_properties.indexOf(self.tab_no_selection), QCoreApplication.translate("MainWindow", u"No Selection", None))

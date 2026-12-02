@@ -343,3 +343,42 @@ def test_change_data_connection_file_replaces_only_the_first_reference(bridge: P
         new_file,
         other_file,
     ]
+
+
+def test_empty_chain_does_not_run_the_whole_project(bridge: ProjectBridge) -> None:
+    bridge._save(
+        {
+            "project": {
+                "version": LATEST_PROJECT_VERSION,
+                "settings": {},
+                "chains": {"items": {"empty": {"name": "Empty", "entries": []}}},
+            },
+            "items": {"Other": {"type": "Tool"}},
+        }
+    )
+    messages = []
+    bridge.runStatusChanged.connect(lambda message, kind: messages.append((message, kind)))
+
+    with patch.object(bridge, "_prepare_databases_for_run") as prepare:
+        bridge.run_workflow([], "empty")
+
+    assert messages == [("No items to run in the selected workflow chain", "error")]
+    prepare.assert_not_called()
+
+
+def test_chain_runs_remaining_individual_group_members_only(bridge: ProjectBridge) -> None:
+    bridge._save(
+        {
+            "project": {
+                "version": LATEST_PROJECT_VERSION,
+                "settings": {},
+                "stacks": {"group": {"name": "Group", "items": ["A", "B"]}},
+                "chains": {"items": {"partial": {"name": "Partial", "entries": [{"item": "B"}]}}},
+            },
+            "items": {"A": {"type": "Tool"}, "B": {"type": "Tool"}},
+        }
+    )
+    with patch.object(bridge, "_prepare_databases_for_run", return_value=False) as prepare:
+        bridge.run_workflow([], "partial")
+
+    assert prepare.call_args.args[1:] == ({"B"}, "partial")

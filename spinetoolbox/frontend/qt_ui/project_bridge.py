@@ -20,6 +20,7 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 from spine_engine.project_item.connection import FilterSettings
 from spine_engine.utils.helpers import (
@@ -586,6 +587,9 @@ class ProjectBridge(QObject):
         real_names = sorted(
             {name for display_name in selected_names for name in self._stack_members(data, display_name)}
         )
+        if not real_names:
+            self.runStatusChanged.emit("No items to run in the selected workflow chain", "error")
+            return
         if not self._prepare_databases_for_run(data, set(real_names), chain_key):
             return
         project_dir = str(self._base_dir())
@@ -1040,6 +1044,11 @@ class ProjectBridge(QObject):
         data = self._load_merged()
         stack_of = self._stack_resolver(data)
         return json.dumps(sorted({stack_of(name) for name in self._visible_display_names(data, chain_key)}))
+
+    @Slot(result=bool)
+    def is_control_down(self) -> bool:
+        """Returns whether a Control key is held, for Ctrl+click behavior in QML."""
+        return bool(QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.ControlModifier)
 
     @Slot(result=str)
     def get_chains(self) -> str:

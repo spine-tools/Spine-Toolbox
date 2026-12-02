@@ -417,7 +417,14 @@ Rectangle {
             projectBridge.set_user_positions("", JSON.stringify(root.savedPositions))
     }
 
-    // adds the chain to the highlighted ones or removes it; "" clears the selection
+    // makes the chain the only highlighted one
+    function selectChain(key) {
+        root.selectedChains = [key]
+        root.loadChainMembers()
+        root.loadStoreWarnings()
+    }
+
+    // adds the chain to the highlighted ones or removes it; the last one stays selected
     function toggleChain(key) {
         if (root.selectedChains.indexOf(key) >= 0) {
             if (root.selectedChains.length === 1)
@@ -1520,7 +1527,7 @@ Rectangle {
                             Layout.preferredHeight: 40
 
                             ToolTip.visible: hovered
-                            ToolTip.text: "Chains highlighted on the canvas; Run runs the highlighted chains"
+                            ToolTip.text: "Chain highlighted on the canvas; Ctrl+click to highlight several. Run runs the highlighted chains"
 
                             text: {
                                 if (root.selectedChains.length === 0)
@@ -1570,8 +1577,20 @@ Rectangle {
                                                                                   : modelData.name
                                         checkable: true
                                         checked: root.selectedChains.indexOf(modelData.key) >= 0
-                                        enabled: !checked || root.selectedChains.length > 1
-                                        onTriggered: root.toggleChain(modelData.key)
+                                        onTriggered: {
+                                            // Ctrl+click toggles; a plain click on a selected chain
+                                            // unselects it, on an unselected one it replaces the selection
+                                            if ((typeof projectBridge !== "undefined" && projectBridge.is_control_down())
+                                                    || root.selectedChains.indexOf(modelData.key) >= 0)
+                                                root.toggleChain(modelData.key)
+                                            else
+                                                root.selectChain(modelData.key)
+                                            // clicking toggles checked imperatively, which breaks the
+                                            // binding above, so put it back
+                                            checked = Qt.binding(function () {
+                                                return root.selectedChains.indexOf(modelData.key) >= 0
+                                            })
+                                        }
                                     }
                                 }
                             }
