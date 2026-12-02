@@ -582,8 +582,17 @@ class ProjectBridge(QObject):
             self.runStatusChanged.emit("A run is already in progress", "error")
             return
         data = self._load()
-        if not selected_names:
-            selected_names = self._visible_display_names(data, chain_key)
+        visible = self._visible_display_names(data, chain_key)
+        if selected_names:
+            # cards outside the selected chains are only dimmed in the UI, so enforce the chain here
+            selected_names = [name for name in selected_names if name in visible]
+            if not selected_names:
+                self.runStatusChanged.emit(
+                    "None of the selected items are in the selected workflow chain", "error"
+                )
+                return
+        else:
+            selected_names = visible
         real_names = sorted(
             {name for display_name in selected_names for name in self._stack_members(data, display_name)}
         )
@@ -597,9 +606,7 @@ class ProjectBridge(QObject):
         if real_names:
             args += ["--select", *real_names]
         python = resolve_python_interpreter(QSettings(_SETTINGS_ORGANIZATION, _SETTINGS_APPLICATION))
-        self._display_members = {
-            name: self._stack_members(data, name) for name in self._visible_display_names(data, chain_key)
-        }
+        self._display_members = {name: self._stack_members(data, name) for name in visible}
         self._member_states = {name: "waiting" for name in self._included_items(set(real_names), data)}
         self._display_states = {}
         os.environ[REPORT_PROGRESS_ENV_VAR] = "1"

@@ -393,6 +393,11 @@ Rectangle {
         return root.chainMembers !== null && root.chainMembers[name] !== true
     }
 
+    // the selected cards that are in the highlighted chains; only they may run
+    function runnableSelectedNames() {
+        return Object.keys(root.selectedNames).filter(function (name) { return !root.isDimmed(name) })
+    }
+
     property string defaultChain: ""
     property var chainList: []
 
@@ -1033,7 +1038,7 @@ Rectangle {
                     Button {
                         id: runProjectButton
 
-                        property int selectedCount: Object.keys(root.selectedNames).length
+                        property int selectedCount: root.runnableSelectedNames().length
 
                         text: root.executionRunning ? "Stop"
                             : selectedCount > 0 ? "Run selected (" + selectedCount + ")" : "Run project"
@@ -1064,7 +1069,7 @@ Rectangle {
                             if (root.executionRunning)
                                 projectBridge.stop_workflow()
                             else {
-                                var selectedNames = Object.keys(root.selectedNames)
+                                var selectedNames = root.runnableSelectedNames()
                                 if (selectedNames.length === 0 && root.hasUnselectedScenarios)
                                     unselectedScenariosDialog.open()
                                 else

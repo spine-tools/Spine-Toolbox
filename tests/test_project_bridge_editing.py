@@ -382,3 +382,26 @@ def test_chain_runs_remaining_individual_group_members_only(bridge: ProjectBridg
         bridge.run_workflow([], "partial")
 
     assert prepare.call_args.args[1:] == ({"B"}, "partial")
+
+
+def test_selected_items_outside_the_chain_do_not_run(bridge: ProjectBridge) -> None:
+    bridge._save(
+        {
+            "project": {
+                "version": LATEST_PROJECT_VERSION,
+                "settings": {},
+                "chains": {"items": {"partial": {"name": "Partial", "entries": [{"item": "B"}]}}},
+            },
+            "items": {"A": {"type": "Tool"}, "B": {"type": "Tool"}},
+        }
+    )
+    with patch.object(bridge, "_prepare_databases_for_run", return_value=False) as prepare:
+        bridge.run_workflow(["A", "B"], "partial")
+    assert prepare.call_args.args[1:] == ({"B"}, "partial")
+
+    messages = []
+    bridge.runStatusChanged.connect(lambda message, kind: messages.append((message, kind)))
+    with patch.object(bridge, "_prepare_databases_for_run") as prepare:
+        bridge.run_workflow(["A"], "partial")
+    assert messages == [("None of the selected items are in the selected workflow chain", "error")]
+    prepare.assert_not_called()

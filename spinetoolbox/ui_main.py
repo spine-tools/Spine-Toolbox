@@ -1603,6 +1603,9 @@ class ToolboxUI(QMainWindow):
         Args:
             project_dir: project to show; defaults to the currently open classic project, if any
         """
+        # user mode reads the project from disk, so unsaved changes would not show there
+        if self._project is not None and not self.undo_stack.isClean() and not self._confirm_project_close():
+            return
         from .frontend.qt_ui.user_mode_widget import UserModeWidget  # imported lazily: pulls in QtQuick
 
         if project_dir is None:
