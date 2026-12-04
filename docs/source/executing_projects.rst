@@ -35,7 +35,7 @@ Rules of DAGs:
 You can connect the nodes in the **Design View** how ever you want but you cannot execute the resulting
 DAGs if they break the rules above. Here is an example project with three DAGs.
 
-.. image:: img/example_dags.png
+.. image:: img/executing_projects/example_dags.png
    :align: center
 
 - DAG 1: items: **a**, **b**, **c**, **d**. connections: **a**-**b**, **a**-**c**, **b**-**d**, **c**-**d**
@@ -65,7 +65,7 @@ Items in a DAG that breaks the rules above are marked by X as their rank.
 Such DAGs are skipped during execution.
 The image below shows such a DAG where the items form a loop (see how to make a loop in :ref:`Links and Loops`)
 
-.. image:: img/dag_broken.png
+.. image:: img/executing_projects/dag_broken.png
    :align: center
 
 You can also execute only the selected parts of a project by multi-selecting the items you want and
@@ -84,7 +84,7 @@ When you have created at least one Tool specification, you can execute a Tool as
 Tool specification defines the process that is executed by the Tool project item. As an example, below
 we have two project items; **Data files** Data Connection and **Julia model** Tool connected to each other.
 
-.. image:: img/execution_data_connection_selected.png
+.. image:: img/executing_projects/execution_data_connection_selected.png
    :align: center
 
 In this example, **Data files** has a single file reference ``data.csv``.
@@ -93,7 +93,7 @@ and **Julia model** provides ``data.csv`` to the latter.
 
 Selecting the **Julia model** shows its properties in the **Tool Properties** dock widget.
 
-.. image:: img/execution_julia_tool_selected.png
+.. image:: img/executing_projects/execution_julia_tool_selected.png
    :align: center
 
 In the top of the Tool Properties, there is a **Specification** drop-down menu.
@@ -110,7 +110,7 @@ directory where the main program file is located. **Source code root directory**
 source directory which is useful e.g. if the Tool is a software package that should be run from the package root
 instead of the location of the main program file. In **Reuse console id**, a free console name can be given.
 This can be used to execute multiple Tools in the workflow using the same console, which can be useful for limiting
-the number of concurrent processes Spine Toolbox spawns (See also **File->Settings->Engine**) or for debugging. When
+the number of concurrent processes Spine Toolbox spawns (See also **File -> Settings -> Engine**) or for debugging. When
 no console id is given, the Tool is executed in its own console. The executable used in executing the Tool is shown
 below the console id. Below that, there is a checkbox with the choice to **kill consoles at the end of execution**
 which might be useful to constraint memory usage. **Log process output to a file** redirects the Tool's stdout &

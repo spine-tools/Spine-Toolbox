@@ -31,12 +31,12 @@ To execute a Julia, Python, GAMS, or an executable script in Spine Toolbox, you 
 specification for your project. You can open the Tool specification editor in several ways.
 One way is to press |plus| on the *Specifications* Toolbar and then press the **Tool** button from the popup menu.
 
-.. image:: img/open_tool_specification_editor.png
+.. image:: img/tool_spec_editor/open_tool_specification_editor.png
    :align: center
 
 When you press **Tool** the following window pops up;
 
-.. image:: img/edit_tool_specification_blank.png
+.. image:: img/tool_spec_editor/edit_tool_specification_blank.png
    :align: center
 
 Start by giving the Tool specification a name. Then select the type of the Tool. You have four options (Julia,
@@ -102,7 +102,7 @@ Also, you need to save your project for the specification to stick.
 
 Here is a minimal Tool specification for a Julia script *script.jl*
 
-.. image:: img/minimal_tool_specification.png
+.. image:: img/tool_spec_editor/minimal_tool_specification.png
    :align: center
 
 
@@ -129,7 +129,7 @@ Here is a minimal Tool specification for a Julia script *script.jl*
 
 After you have saved the specification, the new Tool specification has been added to the project.
 
-.. image:: img/toolbar_with_one_tool_specification.png
+.. image:: img/tool_spec_editor/toolbar_with_one_tool_specification.png
    :align: center
 
 To edit this Tool specification, just right-click on the Tool specification name and select `Edit specification` from the
@@ -164,7 +164,7 @@ below, a Data connection provides input files for the workflow. The files are vi
 **Available resources list** in **Tool Properties** and they have been *dragged and dropped* into the the Tool
 arguments list.
 
-.. image:: img/using_input_output_files_in_tool_scripts.png
+.. image:: img/tool_spec_editor/using_input_output_files_in_tool_scripts.png
    :align: center
 
 Now, the Python script can access the files using something like::

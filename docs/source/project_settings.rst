@@ -6,7 +6,7 @@ Project Settings
 
 Project settings can be modified from a dialog that opens by selecting **File -> Project settings...***
 
-.. image:: img/project_settings.png
+.. image:: img/project_settings/project_settings.png
    :align: center
 
 The dialog displays the name of the project, its description, some options

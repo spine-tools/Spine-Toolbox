@@ -16,7 +16,7 @@ You can open Spine Toolbox settings from the main window menu **File -> Settings
 pressing **Ctrl+,**. Settings are categorized into five tabs;
 *General*, *Tools*, *Db editor*, *Spec. editors* and *Engine*.
 In addition to application settings, each project item has user adjustable
-properties (See :ref:`Project Items`). See also :ref:`Setting up Consoles and External Tools`
+properties (See :ref:`Project Items`). See also :ref:`configuring tool execution`
 for more information on how to set up Consoles and external Tools.
 
 .. contents::
@@ -25,7 +25,7 @@ for more information on how to set up Consoles and external Tools.
 General Settings
 ----------------
 
-.. image:: img/settings_general.png
+.. image:: img/settings/settings_general.png
    :align: center
 
 The General tab contains the general application settings.
@@ -92,7 +92,7 @@ Tools Settings
 
 The Tools tab contains settings for external tools.
 
-.. image:: img/settings_tools_default.png
+.. image:: img/settings/settings_tools_default.png
    :align: center
 
 Settings in the **GAMS** group:
@@ -164,14 +164,14 @@ Settings in the **Conda** group:
 - **Miniconda executable** If you want to run Python Tools in a Conda environment, you can set the path
   to your Conda executable here.
 
-See :ref:`Setting up Consoles and External Tools` for more information and examples.
+See :ref:`configuring tool execution` for more information and examples.
 
 .. _DB editor settings:
 
 Db editor Settings
 ------------------
 
-.. image:: img/settings_db_editor.png
+.. image:: img/settings/settings_db_editor.png
    :align: center
 
 This tab contains settings for the Spine Database editor. The same settings can be accessed directly
@@ -224,7 +224,7 @@ Settings in the **Entity graph** group:
 Spec. editor Settings
 ---------------------
 
-.. image:: img/settings_specification_editors.png
+.. image:: img/settings/settings_specification_editors.png
    :align: center
 
 The Spec. editor tab contains common settings for all specification editors.
@@ -241,7 +241,7 @@ The Spec. editor tab contains common settings for all specification editors.
 Engine settings
 ---------------
 
-.. image:: img/settings_engine.png
+.. image:: img/settings/settings_engine.png
    :align: center
 
 The Engine settings tab contains settings for Spine Engine.

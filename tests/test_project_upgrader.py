@@ -1,0 +1,690 @@
+######################################################################################################################
+# Copyright (C) 2017-2022 Spine project consortium
+# Copyright Spine Toolbox contributors
+# This file is part of Spine Toolbox.
+# Spine Toolbox is free software: you can redistribute it and/or modify it under the terms of the GNU Lesser General
+# Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option)
+# any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+# without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser General
+# Public License for more details. You should have received a copy of the GNU Lesser General Public License along with
+# this program. If not, see <http://www.gnu.org/licenses/>.
+######################################################################################################################
+
+"""Unit tests for project upgrading functions."""
+
+import json
+import os
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
+import pytest
+from spinetoolbox.config import LATEST_PROJECT_VERSION
+from spinetoolbox.load_project_items import load_project_items
+from spinetoolbox.project_settings import ProjectSettings
+from spinetoolbox.project_upgrader import (
+    InvalidProjectDict,
+    VersionCheck,
+    check_project_dict_valid,
+    check_project_version,
+    upgrade_project,
+)
+
+item_factories = load_project_items("spine_items")
+
+
+class TestCheckProjectDictValid:
+    def test_is_valid_v1(self):
+        """Tests is_valid for a version 1 project dictionary."""
+        p = make_v1_project_dict()
+        check_project_dict_valid(1, p)
+        p = {
+            "project": {},
+            "objects": {},
+        }
+        with pytest.raises(InvalidProjectDict, match="^Invalid project.json file. Key version not found.$"):
+            assert not check_project_dict_valid(1, p)
+
+    def test_is_valid_v2(self):
+        """Tests is_valid for a version 2 project dictionary."""
+        p = make_v2_project_dict()
+        check_project_dict_valid(2, p)
+        p = {
+            "project": {},
+            "items": {},
+        }
+        with pytest.raises(InvalidProjectDict, match="^Invalid project.json file. Key version not found.$"):
+            check_project_dict_valid(2, p)
+
+    def test_is_valid_v3(self):
+        """Tests is_valid for a version 3 project dictionary."""
+        p = make_v3_project_dict()
+        check_project_dict_valid(3, p)
+        # Test that an invalid v3 project dict is not valid
+        p = {
+            "project": {},
+            "items": {},
+        }
+        with pytest.raises(InvalidProjectDict, match="^Invalid project.json file. Key version not found.$"):
+            check_project_dict_valid(3, p)
+
+    def test_is_valid_v4(self):
+        """Tests is_valid for a version 4 project dictionary."""
+        p = make_v4_project_dict()
+        check_project_dict_valid(4, p)
+        # Test that an invalid v4 project dict is not valid
+        p = {
+            "project": {},
+            "items": {},
+        }
+        with pytest.raises(InvalidProjectDict, match="^Invalid project.json file. Key version not found.$"):
+            check_project_dict_valid(4, p)
+
+    def test_is_valid_v5(self):
+        """Tests is_valid for a version 5 project dictionary."""
+        p = make_v5_project_dict()
+        check_project_dict_valid(5, p)
+        # Test that an invalid v5 project dict is not valid
+        p = {
+            "project": {},
+            "items": {},
+        }
+        with pytest.raises(InvalidProjectDict, match="^Invalid project.json file. Key version not found.$"):
+            check_project_dict_valid(5, p)
+
+    def test_is_valid_v9(self):
+        p = make_v9_project_dict()
+        check_project_dict_valid(9, p)
+        # Test that an invalid v9 project dict is not valid
+        p = {
+            "project": {},
+            "items": {},
+        }
+        with pytest.raises(InvalidProjectDict, match="^Invalid project.json file. Key version not found.$"):
+            check_project_dict_valid(9, p)
+
+    def test_is_valid_v10(self):
+        p = make_v10_project_dict()
+        check_project_dict_valid(10, p)
+        # Test that an invalid v10 project dict is not valid
+        p = {
+            "project": {},
+            "items": {},
+        }
+        with pytest.raises(InvalidProjectDict, match="^Invalid project.json file. Key version not found.$"):
+            check_project_dict_valid(10, p)
+
+    def test_is_valid_v11_v14(self):
+        p13 = make_v13_project_dict()
+        check_project_dict_valid(13, p13)
+        p14 = make_v14_project_dict()
+        check_project_dict_valid(14, p14)
+        # Test an invalid project dict
+        invalid_p = {
+            "project": {},
+            "items": {},
+        }
+        with pytest.raises(
+            InvalidProjectDict, match="^Invalid project.json file. Key 'settings' not found in 'project'.$"
+        ):
+            check_project_dict_valid(14, invalid_p)
+
+
+class TestUpgradeProject:
+    def test_upgrade_v1_to_v2(self):
+        proj_v1 = make_v1_project_dict()
+        check_project_dict_valid(1, proj_v1)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 2),
+            ):
+                # Upgrade to version 2
+                issue_warning = mock.MagicMock()
+                proj_v2 = upgrade_project(proj_v1, project_dir, item_factories, issue_warning)
+                issue_warning.assert_not_called()
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(2, proj_v2)
+                # Check that items were transferred successfully by checking that item names are found in new
+                # 'items' dict and that they contain a dict
+                v1_items = proj_v1["objects"]
+                v2_items = proj_v2["items"]
+                # v1 project items categorized under an item_type dict which were inside an 'objects' dict
+                for item_category in v1_items.keys():
+                    for name in v1_items[item_category]:
+                        assert name in v2_items.keys()
+                        assert isinstance(v2_items[name], dict)
+
+    def test_upgrade_v2_to_v3(self):
+        proj_v2 = make_v2_project_dict()
+        check_project_dict_valid(2, proj_v2)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 3),
+            ):
+                os.mkdir(os.path.join(project_dir, "tool_specs"))  # Make /tool_specs dir
+                # Make temp preprocessing_tool.json tool spec file
+                spec_file_path = os.path.join(project_dir, "tool_specs", "preprocessing_tool.json")
+                with open(spec_file_path, "w", encoding="utf-8") as tmp_spec_file:
+                    tmp_spec_file.write("hello")
+                    # Upgrade to version 3
+                issue_warning = mock.MagicMock()
+                proj_v3 = upgrade_project(proj_v2, project_dir, item_factories, issue_warning)
+                issue_warning.assert_not_called()
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(3, proj_v3)
+                # Check that items were transferred successfully by checking that item names are found in new
+                # 'items' dict and that they contain a dict
+                v2_items = proj_v2["items"]
+                v3_items = proj_v3["items"]
+                for name in v2_items.keys():
+                    assert name in v3_items.keys()
+                    assert isinstance(v3_items[name], dict)
+
+    def test_upgrade_v3_to_v4(self):
+        proj_v3 = make_v3_project_dict()
+        check_project_dict_valid(3, proj_v3)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 4),
+            ):
+                os.mkdir(os.path.join(project_dir, "tool_specs"))  # Make /tool_specs dir
+                # Make temp preprocessing_tool.json tool spec file
+                spec_file_path = os.path.join(project_dir, "tool_specs", "preprocessing_tool.json")
+                with open(spec_file_path, "w", encoding="utf-8") as tmp_spec_file:
+                    tmp_spec_file.write("hello")
+                # Upgrade to version 4
+                issue_warning = mock.MagicMock()
+                proj_v4 = upgrade_project(proj_v3, project_dir, item_factories, issue_warning)
+                issue_warning.assert_not_called()
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(4, proj_v4)
+                # Check that items were transferred successfully by checking that item names are found in new
+                # 'items' dict and that they contain a dict
+                v3_items = proj_v3["items"]
+                v4_items = proj_v4["items"]
+                for name in v3_items.keys():
+                    assert name in v4_items.keys()
+                    assert isinstance(v4_items[name], dict)
+
+    def test_upgrade_v4_to_v5(self):
+        proj_v4 = make_v4_project_dict()
+        check_project_dict_valid(4, proj_v4)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 5),
+            ):
+                os.mkdir(os.path.join(project_dir, "tool_specs"))  # Make /tool_specs dir
+                # Make temp preprocessing_tool.json tool spec file
+                spec_file_path = os.path.join(project_dir, "tool_specs", "preprocessing_tool.json")
+                with open(spec_file_path, "w", encoding="utf-8") as tmp_spec_file:
+                    tmp_spec_file.write("hello")
+                # Upgrade to version 5
+                issue_warning = mock.MagicMock()
+                proj_v5 = upgrade_project(proj_v4, project_dir, item_factories, issue_warning)
+                issue_warning.assert_not_called()
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(5, proj_v5)
+                # Check that items were transferred successfully by checking that item names are found in new
+                # 'items' dict and that they contain a dict. Combiners should be gone in v5
+                v4_items = proj_v4["items"]
+                # Make a list of Combiner names
+                combiners = []
+                for name, d in v4_items.items():
+                    if d["type"] == "Combiner":
+                        combiners.append(name)
+                v5_items = proj_v5["items"]
+                for name in v4_items.keys():
+                    if name in combiners:
+                        # v5 should not have Combiners anymore
+                        assert name not in v5_items.keys()
+                    else:
+                        assert name in v5_items.keys()
+                        assert isinstance(v5_items[name], dict)
+
+    def test_upgrade_v9_to_v10(self):
+        proj_v9 = make_v9_project_dict()
+        check_project_dict_valid(9, proj_v9)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 10),
+            ):
+                os.mkdir(os.path.join(project_dir, "tool_specs"))  # Make /tool_specs dir
+                # Make temp preprocessing_tool.json tool spec file
+                spec_file_path = os.path.join(project_dir, "tool_specs", "preprocessing_tool.json")
+                with open(spec_file_path, "w", encoding="utf-8") as tmp_spec_file:
+                    tmp_spec_file.write("hello")
+                # Upgrade to version 10
+                issue_warning = mock.MagicMock()
+                proj_v10 = upgrade_project(proj_v9, project_dir, item_factories, issue_warning)
+                issue_warning.assert_not_called()
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(10, proj_v10)
+                v10_items = proj_v10["items"]
+                # Make a list of Gimlet and GdxExporter names in v9
+                names = []
+                for name, d in proj_v9["items"].items():
+                    if d["type"] in ["Gimlet", "GdxExporter"]:
+                        names.append(name)
+                assert len(names) == 4  # Old should have 3 Gimlets, 1 GdxExporter
+                # Check that connections have been removed
+                for conn in proj_v10["project"]["connections"]:
+                    for name in names:
+                        assert name not in conn["from"]
+                        assert name not in conn["to"]
+                # Check that gimlet and GdxExporter dicts are gone from items
+                for item_name in v10_items.keys():
+                    assert item_name not in names
+                # Check number of connections
+                assert len(proj_v9["project"]["connections"]) == 8
+                assert len(proj_v10["project"]["connections"]) == 1
+
+    def test_upgrade_v10_to_v11(self):
+        proj_v10 = make_v10_project_dict()
+        check_project_dict_valid(10, proj_v10)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 11),
+            ):
+                os.mkdir(os.path.join(project_dir, "tool_specs"))  # Make /tool_specs dir
+                issue_warning = mock.MagicMock()
+                proj_v11 = upgrade_project(proj_v10, project_dir, item_factories, issue_warning)
+                issue_warning.assert_not_called()
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(11, proj_v11)
+                assert proj_v11["project"]["version"] == 11
+                assert "settings" in proj_v11["project"]
+                ProjectSettings.from_dict(proj_v11["project"]["settings"])
+
+    def test_upgrade_v11_to_v12(self):
+        proj_v11 = make_v11_project_dict()
+        check_project_dict_valid(11, proj_v11)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 12),
+            ):
+                os.mkdir(os.path.join(project_dir, "tool_specs"))  # Make /tool_specs dir
+                issue_warning = mock.MagicMock()
+                proj_v12 = upgrade_project(proj_v11, project_dir, item_factories, issue_warning)
+                issue_warning.assert_not_called()
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(12, proj_v12)
+                assert proj_v12["project"]["version"] == 12
+                assert "settings" in proj_v12["project"]
+
+    def test_upgrade_v12_to_v13(self):
+        proj_v12 = make_v12_project_dict()
+        check_project_dict_valid(12, proj_v12)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 13),
+            ):
+                os.mkdir(os.path.join(project_dir, "tool_specs"))  # Make /tool_specs dir
+                issue_warning = mock.MagicMock()
+                proj_v13 = upgrade_project(proj_v12, project_dir, item_factories, issue_warning)
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(13, proj_v13)
+                assert proj_v13["project"]["version"] == 13
+                assert "settings" in proj_v13["project"]
+
+    def test_upgrade_v13_to_v14(self):
+        """Base upgrade test. Execution settings should be relocated from local specification data
+        (specification_local_data.json) into local project data (project_local_data.json). julia_sysimage
+        keys should be relocated from project.json into project_local_data.json as well. Stuff that is already
+        in project_local_data.json for each Tool (like root_directory) should not be destroyed in the process.
+        """
+        proj_v13 = make_v13_project_dict()
+        check_project_dict_valid(13, proj_v13)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 14),
+            ):
+                local_folder = os.path.join(project_dir, ".spinetoolbox", "local")
+                os.makedirs(local_folder)  # Make dir for specification_local_data.json and project_local_data.json
+                spec_f, project_f = self.copy_test_files_to_tempdir(local_folder)
+                # Check project_local_data.json before upgrade
+                with open(project_f) as project_fp:
+                    pld_before_upgrade = json.load(project_fp)
+                self.check_project_local_data_before_upgrade(pld_before_upgrade)
+                issue_warning = mock.MagicMock()
+                proj_v14 = upgrade_project(proj_v13, project_dir, item_factories, issue_warning)  # Upgrade
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(14, proj_v14)
+                assert proj_v14["project"]["version"] == 14
+                assert "settings" in proj_v14["project"]
+                # Check project_local_data.json after upgrade
+                with open(project_f) as project_fp:
+                    pld_after_upgrade = json.load(project_fp)
+                expected = self.make_expected_project_local_data()
+                assert pld_after_upgrade["items"] == expected
+
+    def test_upgrade_v13_to_v14_with_missing_local_data(self):
+        """Test case when local specification and project data files (specification_local_data.json and
+        project_local_data.json) are missing for some reason. This means that after the upgrade, Tool execution
+        options in project_local_data.json should be missing (ie. default) and the only thing relocated is
+        the 'julia_sysimage' key from project.json.
+        """
+        proj_v13 = make_v13_project_dict()
+        check_project_dict_valid(13, proj_v13)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 14),
+            ):
+                issue_warning = mock.MagicMock()
+                proj_v14 = upgrade_project(proj_v13, project_dir, item_factories, issue_warning)  # Upgrade
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(14, proj_v14)
+                # Check that options dict has vanished from project dict
+                julia_tool_dict = proj_v14["items"]["Julia Tool Jupyter Console"]
+                assert julia_tool_dict.get("options") is None
+                # Check that julia_sysimage is now the only thing in project_local_dict.json
+                project_local_data_fpath = os.path.join(
+                    project_dir, ".spinetoolbox", "local", "project_local_data.json"
+                )
+                with open(project_local_data_fpath) as fp:
+                    pld = json.load(fp)
+                assert pld["items"] == {
+                    "Julia Tool Jupyter Console": {"options": {"julia_sysimage": "/path/to/sysimg.dll"}}
+                }
+
+    def test_upgrade_v13_to_v14_with_missing_local_project_data(self):
+        """Test case when local project data file (project_local_data.json) is missing for some reason.
+        This means that Tool execution settings will be relocated to project_local_data.json but stuff like
+        the root_directory key will be missing because it didn't exist in the first place.
+        """
+        proj_v13 = make_v13_project_dict()
+        check_project_dict_valid(13, proj_v13)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 14),
+            ):
+                local_folder = os.path.join(project_dir, ".spinetoolbox", "local")
+                os.makedirs(local_folder)  # Make dir for specification_local_data.json
+                spec_f, project_f = self.copy_test_files_to_tempdir(local_folder, copy_mode=2)
+                issue_warning = mock.MagicMock()
+                proj_v14 = upgrade_project(proj_v13, project_dir, item_factories, issue_warning)  # Upgrade
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                # Check that options dict has vanished from project dict
+                julia_tool_dict = proj_v14["items"]["Julia Tool Jupyter Console"]
+                assert julia_tool_dict.get("options") is None
+                check_project_dict_valid(14, proj_v14)
+                # Check updated project_local_data.json
+                project_local_data_fpath = os.path.join(
+                    project_dir, ".spinetoolbox", "local", "project_local_data.json"
+                )
+                with open(project_local_data_fpath) as fp:
+                    pld = json.load(fp)
+                expected = self.make_expected_project_local_data()
+                # Remove root_directory keys from expected dict
+                expected["Python Tool Basic Console"].pop("root_directory")
+                expected["Run dir command"].pop("root_directory")
+                expected["Run Batch File"].pop("root_directory")
+                assert pld["items"] == expected
+
+    def test_upgrade_v13_to_v14_with_missing_local_specification_data(self):
+        """Test case when local specification data file (specification_local_data.json) is missing for some reason.
+        This means that after the upgrade, Tool execution options in project_local_data.json should be
+        missing (ie. default) but other keys (like the root_directory) should still be there. The
+        'julia_sysimage' key from project.json should now be in project_local_data.json.
+        """
+        proj_v13 = make_v13_project_dict()
+        check_project_dict_valid(13, proj_v13)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+                mock.patch("spinetoolbox.project_upgrader.LATEST_PROJECT_VERSION", 14),
+            ):
+                local_folder = os.path.join(project_dir, ".spinetoolbox", "local")
+                os.makedirs(local_folder)  # Make dir for project_local_data.json
+                spec_f, project_f = self.copy_test_files_to_tempdir(local_folder, copy_mode=3)
+                issue_warning = mock.MagicMock()
+                proj_v14 = upgrade_project(proj_v13, project_dir, item_factories, issue_warning)  # Upgrade
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                # Check that options dict has vanished from project dict
+                julia_tool_dict = proj_v14["items"]["Julia Tool Jupyter Console"]
+                assert julia_tool_dict.get("options") is None
+                check_project_dict_valid(14, proj_v14)
+                # Check updated project_local_data.json
+                project_local_data_fpath = os.path.join(
+                    project_dir, ".spinetoolbox", "local", "project_local_data.json"
+                )
+                with open(project_local_data_fpath) as fp:
+                    pld = json.load(fp)
+                expected = self.make_expected_project_local_data()
+                # Remove 'options' from tools except leave julia_sysimage into Julia Tool Jupyter Console
+                expected["Run SpineOpt"].pop("options")
+                expected["Julia Tool Jupyter Console"].pop("options")
+                expected["Julia Tool Jupyter Console"] = {"options": {"julia_sysimage": "/path/to/sysimg.dll"}}
+                expected["Python Tool Basic Console"].pop("options")
+                expected["Python Tool Jupyter Console"].pop("options")
+                expected["Run dir command"].pop("options")
+                expected["Run Batch File"].pop("options")
+                assert pld["items"] == expected
+
+    @staticmethod
+    def check_project_local_data_before_upgrade(pld):
+        expected_items = {
+            "Run SpineOpt": {},
+            "Julia Tool Jupyter Console": {},
+            "Python Tool Basic Console": {
+                "root_directory": {
+                    "type": "path",
+                    "relative": True,
+                    "path": ".",
+                }
+            },
+            "Python Tool Jupyter Console": {},
+            "Run dir command": {
+                "root_directory": {
+                    "type": "path",
+                    "relative": False,
+                    "path": "C:/data",
+                }
+            },
+            "Run Batch File": {
+                "root_directory": {
+                    "type": "path",
+                    "relative": True,
+                    "path": "batch_work_dir",
+                }
+            },
+        }
+        assert pld["items"] == expected_items
+
+    @staticmethod
+    def make_expected_project_local_data():
+        return {
+            "Run SpineOpt": {
+                "options": {
+                    "kernel_spec_name": "",
+                    "env": "",
+                    "use_jupyter_console": False,
+                    "executable": "C:\\Users\\toolbox_user\\AppData\\Local\\julias\\julia-1.11\\bin\\julia.exe",
+                    "project": "C:/data/JuliaProjects/SpineOptProject",
+                }
+            },
+            "Julia Tool Jupyter Console": {
+                "options": {
+                    "env": "",
+                    "kernel_spec_name": "julia-1.10",
+                    "use_jupyter_console": True,
+                    "executable": "",
+                    "project": "",
+                    "julia_sysimage": "/path/to/sysimg.dll",
+                }
+            },
+            "Python Tool Basic Console": {
+                "root_directory": {"type": "path", "relative": True, "path": "."},
+                "options": {
+                    "kernel_spec_name": "",
+                    "env": "",
+                    "use_jupyter_console": False,
+                    "executable": "some/python.exe",
+                },
+            },
+            "Python Tool Jupyter Console": {
+                "options": {"env": "", "kernel_spec_name": "python312", "use_jupyter_console": True, "executable": ""}
+            },
+            "Run dir command": {
+                "root_directory": {"type": "path", "relative": False, "path": "C:/data"},
+                "options": {"cmd": "dir", "shell": "cmd.exe"},
+            },
+            "Run Batch File": {
+                "root_directory": {"type": "path", "relative": True, "path": "batch_work_dir"},
+                "options": {"cmd": "", "shell": "cmd.exe"},
+            },
+        }
+
+    @staticmethod
+    def copy_test_files_to_tempdir(dst_folder, copy_mode=1):
+        """Copies test local spec and tool files to a given folder.
+
+        Args:
+            dst_folder (str): Full path to destination folder
+            copy_mode (int): Mode 1 copies both, mode 2 copies only local
+                specification data, mode 3 copies only local project data
+        """
+        if copy_mode == 1:
+            src_file1 = os.path.join(str(Path(__file__).parent), "test_resources", "test_specification_local_data.json")
+            dst_file1 = os.path.join(dst_folder, "specification_local_data.json")
+            shutil.copyfile(src_file1, dst_file1)
+            src_file2 = os.path.join(str(Path(__file__).parent), "test_resources", "test_project_local_data.json")
+            dst_file2 = os.path.join(dst_folder, "project_local_data.json")
+            shutil.copyfile(src_file2, dst_file2)
+            return dst_file1, dst_file2
+        elif copy_mode == 2:
+            src_file1 = os.path.join(str(Path(__file__).parent), "test_resources", "test_specification_local_data.json")
+            dst_file1 = os.path.join(dst_folder, "specification_local_data.json")
+            shutil.copyfile(src_file1, dst_file1)
+            return dst_file1, None
+        else:
+            src_file2 = os.path.join(str(Path(__file__).parent), "test_resources", "test_project_local_data.json")
+            dst_file2 = os.path.join(dst_folder, "project_local_data.json")
+            shutil.copyfile(src_file2, dst_file2)
+            return None, dst_file2
+
+    def test_upgrade_v1_to_latest(self):
+        proj_v1 = make_v1_project_dict()
+        check_project_dict_valid(1, proj_v1)
+        with TemporaryDirectory() as project_dir:
+            with (
+                mock.patch("spinetoolbox.project_upgrader.backup_project_file") as mock_backup,
+                mock.patch("spinetoolbox.project_upgrader.force_save") as mock_force_save,
+            ):
+                os.mkdir(os.path.join(project_dir, "Specs"))
+                spec_file_path = os.path.join(project_dir, "Specs", "python_tool_spec.json")
+                with open(spec_file_path, "w", encoding="utf-8") as tmp_spec_file:
+                    tmp_spec_file.write("hello")
+                # Upgrade to latest version
+                issue_warning = mock.MagicMock()
+                proj_latest = upgrade_project(proj_v1, project_dir, item_factories, issue_warning)
+                issue_warning.assert_not_called()
+                mock_backup.assert_called_once()
+                mock_force_save.assert_called_once()
+                check_project_dict_valid(LATEST_PROJECT_VERSION, proj_latest)
+                assert proj_latest["project"]["version"] == LATEST_PROJECT_VERSION
+                # Check that items were transferred successfully by checking that item names are found in new
+                # 'items' dict and that they contain a dict. Combiners should be gone in v5
+                v1_items = proj_v1["objects"]
+                latest_items = proj_latest["items"]
+                # v1 project items were categorized under a <item_type> dict which were inside an 'objects' dict
+                for item_category in v1_items.keys():
+                    for name in v1_items[item_category]:
+                        assert name in latest_items.keys()
+                        assert isinstance(latest_items[name], dict)
+                        assert latest_items[name]["type"] == item_category[:-1]
+
+    def test_upgrade_with_too_recent_project_version(self):
+        """Tests that projects with too recent versions are not opened."""
+        project_dict = make_v13_project_dict()
+        project_dict["project"]["version"] = LATEST_PROJECT_VERSION + 1
+        assert check_project_version(project_dict) == VersionCheck.TOO_RECENT
+
+
+def make_v1_project_dict():
+    return _get_project_dict(1)
+
+
+def make_v2_project_dict():
+    return _get_project_dict(2)
+
+
+def make_v3_project_dict():
+    return _get_project_dict(3)
+
+
+def make_v4_project_dict():
+    return _get_project_dict(4)
+
+
+def make_v5_project_dict():
+    return _get_project_dict(5)
+
+
+def make_v9_project_dict():
+    return _get_project_dict(9)
+
+
+def make_v10_project_dict():
+    return _get_project_dict(10)
+
+
+def make_v11_project_dict():
+    return _get_project_dict(11)
+
+
+def make_v12_project_dict():
+    v12_proj_dict = make_v11_project_dict()
+    v12_proj_dict["project"]["version"] = 12
+    return v12_proj_dict
+
+
+def make_v13_project_dict():
+    return _get_project_dict(13)
+
+
+def make_v14_project_dict():
+    return _get_project_dict(14)
+
+
+def _get_project_dict(v):
+    """Returns a project dict read from a file according to given version."""
+    project_json_versions_dir = os.path.join(str(Path(__file__).parent), "test_resources", "project_json_versions")
+    f_name = "proj_v" + str(v) + ".json"  # e.g. proj_v1.json
+    with open(os.path.join(project_json_versions_dir, f_name), "r") as fh:
+        project_dict = json.load(fh)
+    return project_dict

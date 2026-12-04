@@ -37,8 +37,10 @@ class RunHelloWorldOnServer(unittest.TestCase):
     def tearDown(self):
         self.service.close()
         if not self.socket.closed:
+            self.socket.setsockopt(zmq.LINGER, 0)
             self.socket.close()
         if not self.pull_socket.closed:
+            self.pull_socket.setsockopt(zmq.LINGER, 0)
             self.pull_socket.close()
         if not self.context.closed:
             self.context.term()
@@ -49,34 +51,41 @@ class RunHelloWorldOnServer(unittest.TestCase):
         if self._tool_output_path.exists():
             shutil.rmtree(self._tool_output_path)
 
-    def test_execution(self):
-        completed = subprocess.run(
-            (
-                sys.executable,
-                "-m",
-                "spinetoolbox",
-                "--execute-only",
-                "--execute-remotely",
-                "server.cfg",
-                str(self._root_path),
+    def _run_execution(self, cfg_file):
+        try:
+
+            completed = subprocess.run(
+                (
+                    sys.executable,
+                    "-m",
+                    "spinetoolbox",
+                    "--execute-only",
+                    "--execute-remotely",
+                    cfg_file,
+                    str(self._root_path),
+                ),
+                timeout=60,
+                capture_output=True,
+                text=True,
             )
+        except subprocess.TimeoutExpired as e:
+            self.fail(f"hello_world_on_server timeout after {e.timeout}s\n"
+                      f"stdout:\n{e.stdout}\nstderr:\n{e.stderr}")
+        if completed.returncode != 0:
+            print("SUBPROCESS STDOUT:", flush=True)
+            print(completed.stdout, flush=True)
+            print("SUBPROCESS STDERR:", flush=True)
+            print(completed.stderr, flush=True)
+        self.assertEqual(
+            completed.returncode,0, msg=f"\nSTDOUT:\n{completed.stdout}\n\nSTDERR:\n{completed.stderr}",
         )
-        self.assertEqual(completed.returncode, 0)
+
+    def test_execution(self):
+        self._run_execution("server.cfg")
         self.check_output_file_contents()
 
     def test_execution_with_stonehouse_security(self):
-        completed = subprocess.run(
-            (
-                sys.executable,
-                "-m",
-                "spinetoolbox",
-                "--execute-only",
-                "--execute-remotely",
-                "server_secure.cfg",
-                str(self._root_path),
-            )
-        )
-        self.assertEqual(completed.returncode, 0)
+        self._run_execution("server_secure.cfg")
         self.check_output_file_contents()
 
     def check_output_file_contents(self):

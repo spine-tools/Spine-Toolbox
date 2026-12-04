@@ -35,7 +35,7 @@ Data Store as Source
 Below is an example of what the **Properties** dock widget might look like when a link originating from a Data Store
 is selected:
 
-.. image:: img/DB_Tool_link_properties.png
+.. image:: img/links_and_loops/DB_Tool_link_properties.png
    :align: center
 
 **DB resource filters** is divided into **Scenario filters** and **Alternative filters**.
@@ -59,7 +59,7 @@ Data Store as Destination
 In the image below, the selected link ends in a Data Store **Output**. Because of this,
 the available selections in **Properties** differ from the previous image.
 
-.. image:: img/Tool_DB_link_properties.png
+.. image:: img/links_and_loops/Tool_DB_link_properties.png
    :align: center
 
 Now the link has no filters, but the write index and other various database related options become available.
@@ -74,7 +74,7 @@ Below is an example of how write indices should be set up in case
 where some structural data must be imported to Model Data
 before prices can be imported:
 
-.. image:: img/write_order_example.png
+.. image:: img/links_and_loops/write_order_example.png
    :align: center
 
 **Purge before writing** option purges the target Data Store before write operations.
@@ -87,7 +87,7 @@ Click on **Settings...** to select which items to purge.
 Packing CSV files into datapackage
 ----------------------------------
 
-.. image:: img/datapackage_link.png
+.. image:: img/links_and_loops/datapackage_link.png
    :align: center
 
 When the source item may provide output files, the **Pack CSV files (as datapackage.json)** option becomes enabled.
@@ -113,7 +113,7 @@ What sets apart loops from ordinary links, is their ability to control the item 
 A loop condition can be an existing Tool specification or a Python script. A loop and its properties are
 showcased in the image below.
 
-.. image:: img/loop_properties.png
+.. image:: img/links_and_loops/loop_properties.png
    :align: center
 
 The default loop condition is a Python script that only has the line ``exit(1)`` in it. This causes the loop to act like
@@ -126,13 +126,13 @@ would then go like this:
 
 Here is a minimal example on how to control a loop:
 
-.. image:: img/loop_example_dag.png
+.. image:: img/links_and_loops/loop_example_dag.png
    :align: center
 
 The Tool in the image is set to execute in the source directory from the
 properties tab and has the following specification:
 
-.. image:: img/loop_tool_spec.png
+.. image:: img/links_and_loops/loop_tool_spec.png
    :align: center
 
 The loop has the following condition:
