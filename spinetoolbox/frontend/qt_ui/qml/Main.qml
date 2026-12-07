@@ -2902,11 +2902,13 @@ Rectangle {
             Rectangle {
                 id: runRipple
 
+                objectName: "runRipple"
                 anchors.fill: parent
                 radius: card.radius - anchors.margins
                 color: "transparent"
+                opacity: 0
                 border.color: "#8b5cf6"
-                border.width: 2.5 * card.sizeFactor
+                border.width: 2 * card.sizeFactor
 
                 ParallelAnimation {
                     running: card.runHighlight
@@ -2916,16 +2918,27 @@ Rectangle {
                         target: runRipple
                         property: "anchors.margins"
                         from: -3 * card.sizeFactor
-                        to: -16 * card.sizeFactor
-                        duration: 1100
+                        to: -13 * card.sizeFactor
+                        duration: 4800
                         easing.type: Easing.OutQuad
                     }
-                    NumberAnimation {
-                        target: runRipple
-                        property: "opacity"
-                        from: 0.8
-                        to: 0
-                        duration: 1100
+                    SequentialAnimation {
+                        NumberAnimation {
+                            target: runRipple
+                            property: "opacity"
+                            from: 0
+                            to: 0.5
+                            duration: 2400
+                            easing.type: Easing.InOutSine
+                        }
+                        NumberAnimation {
+                            target: runRipple
+                            property: "opacity"
+                            from: 0.5
+                            to: 0
+                            duration: 2400
+                            easing.type: Easing.InOutSine
+                        }
                     }
                 }
             }

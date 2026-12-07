@@ -123,3 +123,29 @@ def test_success_badge_keeps_normal_card_selection(user_mode: UserModeWidget) ->
     QTest.qWait(20)
     assert root.property("selectedNames").property("Tool").toBool()
     assert not root.findChild(QObject, "itemErrorDialog").property("visible")
+
+
+def test_running_highlight_uses_a_subtle_ripple_and_clears_after_completion(user_mode: UserModeWidget) -> None:
+    root = user_mode.rootObject()
+    card = root.property("nodeItems").property("Tool").toQObject()
+    ripple = card.findChild(QObject, "runRipple")
+    user_mode.project_bridge.itemRunStateChanged.emit("Tool", "running")
+    QTest.qWait(600)
+
+    scale = card.property("sizeFactor")
+    margin = ripple.property("x")
+    assert ripple.property("visible")
+    assert 0 < ripple.property("opacity") <= 0.5
+    assert -13 * scale <= margin < -3 * scale
+
+    user_mode.project_bridge.itemRunStateChanged.emit("Tool", "done")
+    assert ripple.property("visible")
+    QTest.qWait(1600)
+    assert not ripple.property("visible")
+
+    user_mode.project_bridge.itemRunStateChanged.emit("Tool", "running")
+    QTest.qWait(2100)
+    assert 0.4 < ripple.property("opacity") <= 0.5
+    assert -13 * scale <= ripple.property("x") < -9 * scale
+    user_mode.project_bridge.itemRunStateChanged.emit("Tool", "done")
+    assert not ripple.property("visible")
