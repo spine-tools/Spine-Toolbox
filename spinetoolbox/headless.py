@@ -17,6 +17,7 @@ import argparse
 from collections.abc import Callable
 from copy import deepcopy
 from enum import IntEnum, unique
+import json
 import os
 import pathlib
 import sys
@@ -31,6 +32,7 @@ from spine_engine.server.util.zip_handler import ZipHandler
 from spine_engine.utils.helpers import ExecutionDirection, ItemExecutionFinishState, get_file_size
 from spine_engine.utils.serialization import deserialize_path
 from .config import (
+    ITEM_LOG_MARKER,
     LATEST_PROJECT_VERSION,
     PROGRESS_MARKER,
     PROJECT_CONFIG_DIR_NAME,
@@ -518,6 +520,7 @@ class ActionsWithProject(QObject):
         Args:
             data: event message data
         """
+        self._emit_item_log(data, data["msg_text"], data["msg_type"])
         messages = self._node_messages.get(data["item_name"])
         if messages is None:
             return
@@ -529,6 +532,7 @@ class ActionsWithProject(QObject):
         Args:
             data: process message data
         """
+        self._emit_item_log(data, data["msg_text"], data["msg_type"])
         messages = self._node_messages.get(data["item_name"])
         if messages is None:
             return
@@ -537,11 +541,11 @@ class ActionsWithProject(QObject):
     def _handle_standard_execution_msg(self, data: dict) -> None:
         """Handles standard execution messages.
 
-        Currently, these messages are ignored.
-
         Args:
             data: execution message data
         """
+        if data["type"] == "execution_failed_to_start":
+            self._emit_item_log(data, f"Program {data['program']} failed to start: {data['error']}", "stderr")
 
     def _handle_persistent_execution_msg(self, data: dict) -> None:
         """Handles persistent execution messages.
@@ -550,19 +554,40 @@ class ActionsWithProject(QObject):
             data: execution message data
         """
         if data["type"] == "stdout" or data["type"] == "stderr":
+            self._emit_item_log(data, data["data"], data["type"])
             messages = self._node_messages.get(data["item_name"])
             if messages is None:
                 return
             messages.setdefault(data["filter_id"], []).append(data["data"])
+        elif data["type"] == "persistent_failed_to_start":
+            self._emit_item_log(data, f"Unable to start {data['args']}: {data['error']}", "stderr")
 
     def _handle_kernel_execution_msg(self, data: dict) -> None:
         """Handles kernel messages.
 
-        Currently, these messages are ignored.
-
         Args:
             data: message data
         """
+        msg_type = data["type"]
+        if msg_type in ("stdout", "stderr"):
+            kind = "traceback" if data.get("traceback") else msg_type
+            self._emit_item_log(data, data["data"], kind)
+        elif msg_type == "kernel_started":
+            self._emit_item_log(data, "Jupyter console started", "kernel")
+        elif msg_type in (
+            "kernel_spec_not_found",
+            "conda_kernel_spec_not_found",
+            "conda_not_found",
+            "kernel_spec_exe_not_found",
+            "execution_failed_to_start",
+        ):
+            details = data.get("error") or data.get("kernel_name") or msg_type.replace("_", " ")
+            self._emit_item_log(data, f"{msg_type.replace('_', ' ')}: {details}", "stderr")
+
+    def _emit_item_log(self, data: dict, text: str, kind: str) -> None:
+        if os.environ.get(REPORT_PROGRESS_ENV_VAR):
+            payload = {"item": data["item_name"], "filter": data.get("filter_id", ""), "kind": kind, "text": text}
+            print(ITEM_LOG_MARKER + json.dumps(payload, ensure_ascii=True), flush=True)
 
     def _handle_server_status_msg(self, data: dict) -> None:
         """Handles received remote execution messages."""

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import time
 from PySide6.QtCore import (
@@ -32,6 +33,7 @@ from spine_engine.utils.helpers import (
 from spine_engine.utils.serialization import deserialize_path, serialize_path
 from spine_items.utils import convert_to_sqlalchemy_url, database_label
 from ...config import (
+    ITEM_LOG_MARKER,
     LATEST_PROJECT_VERSION,
     PLOTS_DIR_ENV_VAR,
     PROGRESS_MARKER,
@@ -43,6 +45,7 @@ from ...config import (
 )
 from ...execution_managers import QProcessExecutionManager
 from ...helpers import (
+    HTMLTagFilter,
     find_project_setup_script,
     is_installable_project,
     is_spine_toolbox_project_dir,
@@ -130,6 +133,7 @@ class ProjectBridge(QObject):
     plotsChanged = Signal()
     itemRunStateChanged = Signal(str, str)
     """Emits a display name and its run state: "waiting", "running", "done", "failed", "skipped" or "excluded"."""
+    itemLogsChanged = Signal()
     # emitted when the user asks (via the User Mode switch) to go back to the classic Qt UI
     devModeRequested = Signal()
     # emitted when the Data view should be shown, e.g. after a Data Store is opened from the workflow
@@ -160,6 +164,7 @@ class ProjectBridge(QObject):
         self._member_states: dict[str, str] = {}
         self._display_members: dict[str, list[str]] = {}
         self._display_states: dict[str, str] = {}
+        self._item_logs: dict[str, list[tuple[str, str, str]]] = {}
         self._run_started = 0.0
         self._run_info: dict = {}
         self._saved_pythonpath: str | None = None
@@ -530,18 +535,75 @@ class ProjectBridge(QObject):
 
     def _handle_run_output(self, text: str, kind: str) -> None:
         """Turns progress marker lines into item state updates and forwards everything else to the run log."""
-        if PROGRESS_MARKER not in text:
+        if ITEM_LOG_MARKER not in text and PROGRESS_MARKER not in text:
             self.executionLogAppended.emit(text, kind)
             return
-        lines = text.splitlines()
-        log_text = "\n".join(line for line in lines if PROGRESS_MARKER not in line)
-        if log_text.strip():
-            self.executionLogAppended.emit(log_text, kind)
-        for line in lines:
-            if PROGRESS_MARKER in line:
+        log_lines = []
+        for line in text.splitlines():
+            if line.startswith(ITEM_LOG_MARKER):
+                try:
+                    record = json.loads(line[len(ITEM_LOG_MARKER) :])
+                    item, filter_id, log_kind, message = (
+                        record["item"], record["filter"], record["kind"], record["text"]
+                    )
+                    if not all(isinstance(value, str) for value in (item, filter_id, log_kind, message)):
+                        raise ValueError("item log fields must be strings")
+                except (ValueError, KeyError, TypeError) as error:
+                    self.executionLogAppended.emit(f"Invalid item log message: {error}", "stderr")
+                    continue
+                self._item_logs.setdefault(item, []).append((filter_id, log_kind, message))
+                self.itemLogsChanged.emit()
+            elif PROGRESS_MARKER in line:
                 state, item_name = line.split(PROGRESS_MARKER, 1)[1].strip().split(maxsplit=1)
                 self._member_states[item_name] = state
                 self._publish_display_state(self._display_name_of(item_name))
+                self.itemLogsChanged.emit()
+            else:
+                log_lines.append(line)
+        log_text = "\n".join(log_lines)
+        if log_text.strip():
+            self.executionLogAppended.emit(log_text, kind)
+
+    @Slot(str, result=bool)
+    def has_item_error(self, display_name: str) -> bool:
+        members = self._display_members.get(display_name, [display_name])
+        return any(
+            self._member_states.get(member) == "failed"
+            or any(kind in ("msg_error", "msg_proc_error") for _, kind, _ in self._item_logs.get(member, []))
+            for member in members
+        )
+
+    @Slot(str, result=str)
+    def get_item_error_log(self, display_name: str) -> str:
+        sections = []
+        for member in self._display_members.get(display_name, [display_name]):
+            entries = self._item_logs.get(member, [])
+            if self._member_states.get(member) != "failed" and not any(
+                kind in ("msg_error", "msg_proc_error") for _, kind, _ in entries
+            ):
+                continue
+            lines = [f"--- {member} ---"]
+            for filter_id, kind, message in entries:
+                if kind.startswith("msg"):
+                    tag_filter = HTMLTagFilter()
+                    tag_filter.feed(message)
+                    message = tag_filter.drain()
+                message = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", message)
+                label = f"[{filter_id}] " if filter_id else ""
+                lines.append(f"{label}{message}")
+            if not entries:
+                lines.append("No item-specific output was captured. See the Runs log for more information.")
+            if (
+                self._member_states.get(member) == "failed"
+                and any(kind == "kernel" for _, kind, _ in entries)
+                and not any(kind == "traceback" for _, kind, _ in entries)
+            ):
+                lines.append(
+                    "No Jupyter traceback was captured. Check the Runs log and use a Spine Engine version "
+                    "that forwards kernel errors."
+                )
+            sections.append("\n".join(lines))
+        return "\n\n".join(sections)
 
     def _included_items(self, selected: set[str], data: dict) -> set[str]:
         """Returns the items the engine goes through for selected: those connected to a selected item."""
@@ -615,6 +677,8 @@ class ProjectBridge(QObject):
         self._display_members = {name: self._stack_members(data, name) for name in visible}
         self._member_states = {name: "waiting" for name in self._included_items(set(real_names), data)}
         self._display_states = {}
+        self._item_logs.clear()
+        self.itemLogsChanged.emit()
         os.environ[REPORT_PROGRESS_ENV_VAR] = "1"
         os.environ["PYTHONUNBUFFERED"] = "1"
         # piped output defaults to the Windows code page, which cannot encode e.g. the check marks tools print
@@ -675,6 +739,7 @@ class ProjectBridge(QObject):
                     del self._member_states[member]
         for display_name in self._display_members:
             self._publish_display_state(display_name)
+        self.itemLogsChanged.emit()
         self.executionStateChanged.emit(False)
         self.plotsChanged.emit()
         if user_stopped:
@@ -1209,6 +1274,11 @@ class ProjectBridge(QObject):
                 return ""
             del self._db_editors[view]
         self._close_sessions()
+        self._item_logs.clear()
+        self._member_states.clear()
+        self._display_members.clear()
+        self._display_states.clear()
+        self.itemLogsChanged.emit()
         self._project_dir = local_path
         self._config_file = local_path / PROJECT_CONFIG_DIR_NAME / PROJECT_FILENAME
         update_recent_projects(

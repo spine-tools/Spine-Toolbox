@@ -61,6 +61,12 @@ After you press the |play-all| button, you can follow the progress
 and the current executed item in the **Event Log**.
 **Design view** also animates the execution.
 
+In User Mode, select an item with an error and choose **View error log**, or click the failed
+item's red cross, to see its captured messages and output. For a stack, the log identifies the
+failed member and any filter execution.
+These logs are kept until the next run or until you switch projects. Jupyter tracebacks require
+a Spine Engine version that forwards kernel errors.
+
 Items in a DAG that breaks the rules above are marked by X as their rank.
 Such DAGs are skipped during execution.
 The image below shows such a DAG where the items form a loop (see how to make a loop in :ref:`Links and Loops`)

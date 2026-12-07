@@ -54,6 +54,7 @@ PLOTS_DIR_ENV_VAR = "SPINETOOLBOX_PLOTS_DIR"
 REPORT_PROGRESS_ENV_VAR = "SPINETOOLBOX_REPORT_PROGRESS"
 """If set, headless execution prints a PROGRESS_MARKER line whenever an item starts or finishes."""
 PROGRESS_MARKER = "@@spinetoolbox-progress"
+ITEM_LOG_MARKER = "@@spinetoolbox-item-log "
 # Jupyter kernel constants
 JUPYTER_KERNEL_TIME_TO_DEAD = 20
 

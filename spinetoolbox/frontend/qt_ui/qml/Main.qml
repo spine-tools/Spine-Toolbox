@@ -143,15 +143,21 @@ Rectangle {
             root.executionRunning = running
 
             if (running) {
+                root.runFinished = false
                 root.itemRunStates = {}
                 root.lastRunLogLine = ""
-            }
+            } else
+                root.runFinished = true
         }
 
         function onItemRunStateChanged(name, state) {
             var states = Object.assign({}, root.itemRunStates)
             states[name] = state
             root.itemRunStates = states
+        }
+
+        function onItemLogsChanged() {
+            root.itemLogsRevision += 1
         }
 
         function onPlotsChanged() {
@@ -250,6 +256,20 @@ Rectangle {
 
     // card name -> "waiting", "running", "done", "failed", "skipped" or "excluded" for the latest run
     property var itemRunStates: ({})
+    property bool runFinished: false
+    readonly property string runFailureHint: {
+        if (!root.runFinished || root.executionRunning)
+            return ""
+        var failed = Object.keys(root.itemRunStates).some(function (name) {
+            return root.itemRunStates[name] === "failed"
+        })
+        return failed ? "Execution failed. Click a failed item or its \u2716 to view the error log." : ""
+    }
+
+    function openItemError(name) {
+        itemErrorDialog.itemName = name
+        itemErrorDialog.open()
+    }
 
     // finished/total card counts and the names of the currently executing cards, from itemRunStates
     readonly property var runProgress: {
@@ -297,6 +317,16 @@ Rectangle {
 
     // names of the currently selected cards, so a drag on any one of them moves the whole group
     property var selectedNames: ({})
+    property int itemLogsRevision: 0
+    readonly property string selectedErrorName: {
+        var names = Object.keys(root.selectedNames)
+        if (names.length !== 1 || typeof projectBridge === "undefined")
+            return ""
+        // Depend on both log entries and run state, including failures without any output.
+        var revision = root.itemLogsRevision
+        var state = root.itemRunStates[names[0]]
+        return projectBridge.has_item_error(names[0]) ? names[0] : ""
+    }
     readonly property string selectedDataStoreName: {
         var names = Object.keys(root.selectedNames)
         if (names.length !== 1)
@@ -1072,6 +1102,8 @@ Rectangle {
                                 var name = projectBridge.open_project(selectedFolder.toString())
 
                                 if (name) {
+                                    root.runFinished = false
+                                    root.itemRunStates = {}
                                     root.currentProjectName = name
                                     root.dataStores = JSON.parse(projectBridge.get_data_stores("data"))
                                     root.currentDataStore = ""
@@ -1184,15 +1216,18 @@ Rectangle {
                 id: runBanner
 
                 Layout.fillWidth: true
-                height: 32
+                height: showingFailureHint ? Math.max(32, runStatusLabel.implicitHeight + 12) : 32
 
                 // a transient status message takes precedence; while a run is active the banner
                 // stays up showing the progress so the user can see the run is alive
                 readonly property bool showingMessage: root.runStatusMessage !== ""
+                readonly property bool showingFailureHint: root.runFailureHint !== ""
+                        && (!showingMessage || root.runStatusMessage === "Execution failed")
 
-                visible: showingMessage || root.runProgressText !== ""
+                visible: showingMessage || showingFailureHint || root.runProgressText !== ""
 
-                color: !showingMessage ? "#e0e7ff"
+                color: showingFailureHint ? "#fee2e2"
+                     : !showingMessage ? "#e0e7ff"
                      : root.runStatusKind === "error" ? "#fee2e2"
                      : root.runStatusKind === "success" ? "#dcfce7" : "#e0e7ff"
 
@@ -1211,11 +1246,17 @@ Rectangle {
                     }
 
                     Label {
+                        id: runStatusLabel
+                        objectName: "runStatusText"
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                        text: runBanner.showingMessage ? root.runStatusMessage : root.runProgressText
-                        color: !runBanner.showingMessage ? "#3730a3"
+                        wrapMode: runBanner.showingFailureHint ? Text.WordWrap : Text.NoWrap
+                        elide: runBanner.showingFailureHint ? Text.ElideNone : Text.ElideRight
+                        text: runBanner.showingFailureHint ? root.runFailureHint
+                              : runBanner.showingMessage ? root.runStatusMessage : root.runProgressText
+                        color: runBanner.showingFailureHint ? "#991b1b"
+                             : !runBanner.showingMessage ? "#3730a3"
                              : root.runStatusKind === "error" ? "#991b1b"
                              : root.runStatusKind === "success" ? "#166534" : "#3730a3"
                     }
@@ -1710,6 +1751,7 @@ Rectangle {
                     Rectangle {
                         id: dataStoreInspector
 
+                        objectName: "dataStoreInspector"
                         visible: root.currentView === "workflow" && root.selectedDataStoreName !== ""
                         anchors.top: parent.top
                         anchors.right: parent.right
@@ -1780,12 +1822,21 @@ Rectangle {
                                     onClicked: root.changeDatabaseFile(root.selectedDataStoreName)
                                 }
                             }
+
+                            Button {
+                                objectName: "itemErrorButton"
+                                Layout.fillWidth: true
+                                visible: root.selectedErrorName !== "" && root.selectedDataConnectionName === ""
+                                text: "View error log"
+                                onClicked: root.openItemError(root.selectedErrorName)
+                            }
                         }
                     }
 
                     Rectangle {
                         id: dataConnectionInspector
 
+                        objectName: "dataConnectionInspector"
                         visible: root.currentView === "workflow" && root.selectedDataConnectionName !== ""
                         anchors.top: root.selectedDataStoreName !== "" ? dataStoreInspector.bottom : parent.top
                         anchors.right: parent.right
@@ -1837,6 +1888,92 @@ Rectangle {
                                 Layout.fillWidth: true
                                 text: "Change file..."
                                 onClicked: root.changeDataConnectionFile(root.selectedDataConnectionName)
+                            }
+
+                            Button {
+                                objectName: "itemErrorButton"
+                                Layout.fillWidth: true
+                                visible: root.selectedErrorName !== ""
+                                text: "View error log"
+                                onClicked: root.openItemError(root.selectedErrorName)
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        id: itemErrorInspector
+
+                        visible: root.currentView === "workflow" && root.selectedErrorName !== ""
+                                 && root.selectedDataStoreName === "" && root.selectedDataConnectionName === ""
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 76
+                        anchors.rightMargin: 24
+                        width: 350
+                        height: itemErrorContent.implicitHeight + 28
+                        radius: 10
+                        color: "#ffffff"
+                        border.color: "#d8e2dc"
+                        z: 50
+
+                        ColumnLayout {
+                            id: itemErrorContent
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 8
+
+                            Label {
+                                text: "Selected item"
+                                font.pixelSize: 12
+                                opacity: 0.65
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.selectedErrorName
+                                font.pixelSize: 15
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+
+                            Button {
+                                objectName: "itemErrorButton"
+                                Layout.fillWidth: true
+                                text: "View error log"
+                                onClicked: root.openItemError(root.selectedErrorName)
+                            }
+                        }
+                    }
+
+                    Dialog {
+                        id: itemErrorDialog
+
+                        objectName: "itemErrorDialog"
+                        property string itemName: ""
+                        anchors.centerIn: parent
+                        width: Math.min(800, parent.width - 40)
+                        height: Math.min(600, parent.height - 40)
+                        modal: true
+                        title: "Error log — " + itemName
+                        standardButtons: Dialog.Close
+
+                        ScrollView {
+                            anchors.fill: parent
+                            clip: true
+
+                            TextArea {
+                                readOnly: true
+                                selectByMouse: true
+                                wrapMode: TextEdit.Wrap
+                                textFormat: TextEdit.PlainText
+                                font.family: "Consolas, monospace"
+                                text: {
+                                    if (!itemErrorDialog.visible)
+                                        return ""
+                                    var revision = root.itemLogsRevision
+                                    var state = root.itemRunStates[itemErrorDialog.itemName]
+                                    return projectBridge.get_item_error_log(itemErrorDialog.itemName)
+                                }
                             }
                         }
                     }
@@ -2797,6 +2934,7 @@ Rectangle {
         Rectangle {
             id: runBadge
 
+            objectName: "executionBadge_" + card.nodeName
             // no badge while waiting or running: the canvas starts clean, the glow marks the
             // executing card and the result glyphs appear as items finish
             visible: ["done", "failed", "skipped"].indexOf(card.runState) >= 0
@@ -2823,7 +2961,18 @@ Rectangle {
             }
 
             ToolTip.visible: runBadgeHover.hovered
-            ToolTip.text: "Execution " + (card.runState === "done" ? "completed" : card.runState)
+            ToolTip.text: card.runState === "failed" ? "Execution failed. Click to view the error log."
+                          : "Execution " + (card.runState === "done" ? "completed" : card.runState)
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: card.runState === "failed"
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    root.selectOnly(card.nodeName)
+                    root.openItemError(card.nodeName)
+                }
+            }
 
             HoverHandler {
                 id: runBadgeHover

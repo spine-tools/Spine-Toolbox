@@ -54,3 +54,12 @@ def test_open_project_reports_folder_that_is_not_a_project(bridge: ProjectBridge
             "error",
         )
     ]
+
+
+def test_open_project_clears_previous_item_errors(bridge: ProjectBridge, tmp_path: Path) -> None:
+    _make_project(tmp_path / "new")
+    bridge._member_states = {"Tool": "failed"}
+    bridge._item_logs = {"Tool": [("", "stderr", "old error")]}
+    bridge.open_project(str(tmp_path / "new"))
+    assert not bridge.has_item_error("Tool")
+    assert bridge.get_item_error_log("Tool") == ""

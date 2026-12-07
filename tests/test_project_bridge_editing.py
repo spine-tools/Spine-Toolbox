@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from unittest.mock import patch
 from PySide6.QtCore import QCoreApplication
@@ -421,3 +422,19 @@ def test_dev_mode_switch_is_blocked_while_a_run_is_in_progress(bridge: ProjectBr
     bridge._run_manager = None
     bridge.open_dev_mode()
     assert requests == [True]
+
+
+def test_starting_a_new_run_clears_previous_item_errors(bridge: ProjectBridge) -> None:
+    bridge._save({"project": {"version": LATEST_PROJECT_VERSION, "settings": {}}, "items": {"Tool": {"type": "Tool"}}})
+    bridge._member_states = {"Tool": "failed"}
+    bridge._item_logs = {"Tool": [("", "stderr", "old error")]}
+    with (
+        patch.dict(os.environ),
+        patch.object(bridge, "_prepare_databases_for_run", return_value=True),
+        patch.object(bridge, "_write_latest_run"),
+        patch.object(bridge, "_start_run_info", return_value={}),
+        patch("spinetoolbox.frontend.qt_ui.project_bridge.QProcessExecutionManager"),
+    ):
+        bridge.run_workflow([], "")
+    assert not bridge.has_item_error("Tool")
+    assert bridge.get_item_error_log("Tool") == ""
