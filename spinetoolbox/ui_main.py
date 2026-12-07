@@ -1603,6 +1603,9 @@ class ToolboxUI(QMainWindow):
         Args:
             project_dir: project to show; defaults to the currently open classic project, if any
         """
+        if self.execution_in_progress:
+            self.msg_warning.emit("Wait for the execution to finish or stop it before switching to User Mode.")
+            return
         # user mode reads the project from disk, so unsaved changes would not show there
         if self._project is not None and not self.undo_stack.isClean() and not self._confirm_project_close():
             return

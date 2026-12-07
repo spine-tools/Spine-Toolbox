@@ -556,7 +556,13 @@ class ProjectBridge(QObject):
     def _display_state(self, display_name: str) -> str:
         members = self._display_members[display_name]
         states = {self._member_states[member] for member in members if member in self._member_states}
-        for state in ("failed", "running", "waiting", "done", "excluded", "skipped"):
+        for state in ("failed", "running"):
+            if state in states:
+                return state
+        if "waiting" in states:
+            # a partly finished stack is still being worked through, so keep it marked as running
+            return "running" if "done" in states else "waiting"
+        for state in ("done", "excluded", "skipped"):
             if state in states:
                 return state
         return ""
@@ -637,7 +643,7 @@ class ProjectBridge(QObject):
         self.executionStateChanged.emit(True)
         for display_name in self._display_members:
             self._publish_display_state(display_name)
-        self.runStatusChanged.emit("Running project...", "info")
+        # no status message here: the QML banner shows the run progress for as long as the run is active
         self._run_manager.start_execution(workdir=project_dir)
 
     @Slot()
@@ -1213,6 +1219,9 @@ class ProjectBridge(QObject):
     @Slot()
     def open_dev_mode(self) -> None:
         """Requests switching to the classic Qt UI; the embedder decides how (see devModeRequested)."""
+        if self._run_manager is not None:
+            self.runStatusChanged.emit("Wait for the run to finish or stop it before switching modes", "error")
+            return
         self.devModeRequested.emit()
 
     def _ensure_db_editor(self, view: str) -> None:

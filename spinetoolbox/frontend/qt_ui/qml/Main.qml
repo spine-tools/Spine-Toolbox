@@ -142,8 +142,10 @@ Rectangle {
         function onExecutionStateChanged(running) {
             root.executionRunning = running
 
-            if (running)
+            if (running) {
                 root.itemRunStates = {}
+                root.lastRunLogLine = ""
+            }
         }
 
         function onItemRunStateChanged(name, state) {
@@ -176,6 +178,16 @@ Rectangle {
 
             if (root.executionLogModel.count > 2000)
                 root.executionLogModel.remove(0)
+
+            // keep the newest non-empty line (without markup) for the progress banner
+            var lines = line.split("\n")
+            for (var i = lines.length - 1; i >= 0; i--) {
+                var plain = lines[i].replace(/<[^>]*>/g, "").trim()
+                if (plain !== "") {
+                    root.lastRunLogLine = plain
+                    break
+                }
+            }
         }
     }
 
@@ -238,6 +250,43 @@ Rectangle {
 
     // card name -> "waiting", "running", "done", "failed", "skipped" or "excluded" for the latest run
     property var itemRunStates: ({})
+
+    // finished/total card counts and the names of the currently executing cards, from itemRunStates
+    readonly property var runProgress: {
+        var total = 0
+        var finished = 0
+        var running = []
+        for (var name in root.itemRunStates) {
+            var state = root.itemRunStates[name]
+            if (state === "excluded")
+                continue
+            total += 1
+            if (state === "done" || state === "failed" || state === "skipped")
+                finished += 1
+            else if (state === "running")
+                running.push(name)
+        }
+        return { "total": total, "finished": finished, "running": running }
+    }
+
+    // persistent banner text while a run is active, e.g. "Running Importer… 2/7 items finished";
+    // between items the latest log line shows what the engine is doing so the run never looks stuck
+    readonly property string runProgressText: {
+        if (!root.executionRunning)
+            return ""
+        var progress = root.runProgress
+        var text = progress.running.length > 0
+                 ? "Running " + progress.running.join(", ") + "\u2026"
+                 : "Preparing\u2026"
+        if (progress.total > 0)
+            text += " " + progress.finished + "/" + progress.total + " items finished"
+        if (progress.running.length === 0 && root.lastRunLogLine !== "")
+            text += " \u2014 " + root.lastRunLogLine
+        return text
+    }
+
+    // newest non-empty run log line, shown in the banner while no item is executing
+    property string lastRunLogLine: ""
 
     // items/connections loaded from project.json, rendered by the design canvas below
     property var workflow: ({ "items": [], "connections": [] })
@@ -903,6 +952,10 @@ Rectangle {
 
                             Switch {
                                 checked: true
+                                enabled: !root.executionRunning
+
+                                ToolTip.visible: hovered && !enabled
+                                ToolTip.text: "Wait for the run to finish or stop it before switching modes"
 
                                 // this UI *is* user mode, so unchecking it means "switch to developer mode"
                                 onToggled: {
@@ -1128,23 +1181,44 @@ Rectangle {
             // -------------------------------------------------
 
             Rectangle {
+                id: runBanner
+
                 Layout.fillWidth: true
                 height: 32
 
-                visible: root.runStatusMessage !== ""
+                // a transient status message takes precedence; while a run is active the banner
+                // stays up showing the progress so the user can see the run is alive
+                readonly property bool showingMessage: root.runStatusMessage !== ""
 
-                color: root.runStatusKind === "error" ? "#fee2e2"
+                visible: showingMessage || root.runProgressText !== ""
+
+                color: !showingMessage ? "#e0e7ff"
+                     : root.runStatusKind === "error" ? "#fee2e2"
                      : root.runStatusKind === "success" ? "#dcfce7" : "#e0e7ff"
 
-                Label {
+                RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 28
                     anchors.rightMargin: 24
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                    text: root.runStatusMessage
-                    color: root.runStatusKind === "error" ? "#991b1b"
-                         : root.runStatusKind === "success" ? "#166534" : "#3730a3"
+                    spacing: 10
+
+                    // always-animating liveness cue while a run is active
+                    BusyIndicator {
+                        visible: root.executionRunning
+                        running: visible
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                        text: runBanner.showingMessage ? root.runStatusMessage : root.runProgressText
+                        color: !runBanner.showingMessage ? "#3730a3"
+                             : root.runStatusKind === "error" ? "#991b1b"
+                             : root.runStatusKind === "success" ? "#166534" : "#3730a3"
+                    }
                 }
             }
 
@@ -2645,18 +2719,87 @@ Rectangle {
 
         property string runState: root.itemRunStates[nodeName] || ""
 
+        // fast items flip from running to done within one output chunk, so the running highlight
+        // is kept up for a minimum time to make sure every executed card visibly pulses
+        property bool runHighlight: false
+
+        onRunStateChanged: {
+            if (runState === "running") {
+                runHighlight = true
+                runHighlightTimer.restart()
+            } else if (!runHighlightTimer.running)
+                runHighlight = false
+        }
+
+        Timer {
+            id: runHighlightTimer
+            interval: 1500
+            onTriggered: {
+                if (card.runState !== "running")
+                    card.runHighlight = false
+            }
+        }
+
         // same glyphs and colors as the classic UI's ExecutionIcon
-        readonly property color runColor: runState === "done" ? "green"
-                                        : runState === "failed" ? "red"
-                                        : runState === "skipped" ? "chocolate" : "orange"
-        readonly property string runSymbol: runState === "waiting" || runState === "running" ? "\u2026"
-                                          : runState === "failed" ? "\u2716"
+        readonly property color runColor: runState === "failed" ? "red"
+                                        : runState === "skipped" ? "chocolate" : "green"
+        readonly property string runSymbol: runState === "failed" ? "\u2716"
                                           : runState === "skipped" ? "\u00bb" : "\u2714"
+
+        // violet glow with a radar-style ripple that singles out the card whose item is executing
+        Item {
+            visible: card.runHighlight
+            z: 4
+            anchors.fill: parent
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -3 * card.sizeFactor
+
+                radius: card.radius + 3 * card.sizeFactor
+                color: "transparent"
+                border.color: "#8b5cf6"
+                border.width: 3 * card.sizeFactor
+            }
+
+            Rectangle {
+                id: runRipple
+
+                anchors.fill: parent
+                radius: card.radius - anchors.margins
+                color: "transparent"
+                border.color: "#8b5cf6"
+                border.width: 2.5 * card.sizeFactor
+
+                ParallelAnimation {
+                    running: card.runHighlight
+                    loops: Animation.Infinite
+
+                    NumberAnimation {
+                        target: runRipple
+                        property: "anchors.margins"
+                        from: -3 * card.sizeFactor
+                        to: -16 * card.sizeFactor
+                        duration: 1100
+                        easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: runRipple
+                        property: "opacity"
+                        from: 0.8
+                        to: 0
+                        duration: 1100
+                    }
+                }
+            }
+        }
 
         Rectangle {
             id: runBadge
 
-            visible: ["waiting", "running", "done", "failed", "skipped"].indexOf(card.runState) >= 0
+            // no badge while waiting or running: the canvas starts clean, the glow marks the
+            // executing card and the result glyphs appear as items finish
+            visible: ["done", "failed", "skipped"].indexOf(card.runState) >= 0
             z: 5
             anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -2680,9 +2823,7 @@ Rectangle {
             }
 
             ToolTip.visible: runBadgeHover.hovered
-            ToolTip.text: "Execution " + (card.runState === "waiting" || card.runState === "running"
-                                          ? "waiting for dependencies"
-                                          : card.runState === "done" ? "completed" : card.runState)
+            ToolTip.text: "Execution " + (card.runState === "done" ? "completed" : card.runState)
 
             HoverHandler {
                 id: runBadgeHover

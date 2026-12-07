@@ -405,3 +405,19 @@ def test_selected_items_outside_the_chain_do_not_run(bridge: ProjectBridge) -> N
         bridge.run_workflow(["A"], "partial")
     assert messages == [("None of the selected items are in the selected workflow chain", "error")]
     prepare.assert_not_called()
+
+
+def test_dev_mode_switch_is_blocked_while_a_run_is_in_progress(bridge: ProjectBridge) -> None:
+    requests = []
+    bridge.devModeRequested.connect(lambda: requests.append(True))
+    messages = []
+    bridge.runStatusChanged.connect(lambda message, kind: messages.append((message, kind)))
+
+    bridge._run_manager = object()
+    bridge.open_dev_mode()
+    assert requests == []
+    assert messages == [("Wait for the run to finish or stop it before switching modes", "error")]
+
+    bridge._run_manager = None
+    bridge.open_dev_mode()
+    assert requests == [True]

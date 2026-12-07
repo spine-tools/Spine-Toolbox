@@ -266,8 +266,6 @@ def test_run_states_follow_progress_markers_and_aggregate_per_stack(
     )
     assert states == [
         ("Group", "running"),
-        ("Group", "waiting"),
-        ("Group", "running"),
         ("Group", "done"),
         ("Store", "failed"),
     ]
