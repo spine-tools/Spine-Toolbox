@@ -262,6 +262,33 @@ class SetChainsCommand(SpineToolboxCommand):
         self._project.set_chains(self._previous_chains, self._previous_default_chain)
 
 
+class SetChainDescriptionCommand(SetChainsCommand):
+    """Command to edit a chain description."""
+
+    def __init__(self, project, chains: dict[str, dict], chain_key: str):
+        super().__init__(
+            project, chains, project.default_chain, f"edit description of chain '{chains[chain_key]['name']}'"
+        )
+        self._chain_key = chain_key
+
+    def id(self) -> int:
+        return 0
+
+    def mergeWith(self, other: QUndoCommand) -> bool:
+        if not isinstance(other, SetChainDescriptionCommand):
+            return False
+        if self._project is not other._project or self._chain_key != other._chain_key:
+            return False
+        self._chains = other._chains
+        self._default_chain = other._default_chain
+        if (
+            self._previous_chains[self._chain_key].get("description", "")
+            == self._chains[self._chain_key]["description"]
+        ):
+            self.setObsolete(True)
+        return True
+
+
 class SetItemInstructionCommand(SpineToolboxCommand):
     """Command to set or clear the User Mode instruction of a project item."""
 

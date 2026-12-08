@@ -865,7 +865,7 @@ class SpineToolboxProject(MetaObject):
 
     @property
     def chains(self) -> dict[str, dict]:
-        """User Mode chains: key -> {"name": str, "entries": [{"stack": key} or {"item": name}]}."""
+        """User Mode chains: key -> {"name": str, "description": str, "entries": list}."""
         return self._chains
 
     @property

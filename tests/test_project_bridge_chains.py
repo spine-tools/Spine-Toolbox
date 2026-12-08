@@ -23,7 +23,11 @@ def bridge(tmp_path: Path, application: QCoreApplication) -> ProjectBridge:
             "chains": {
                 "default": "first",
                 "items": {
-                    "first": {"name": "First", "entries": [{"item": "A"}, {"item": "C"}]},
+                    "first": {
+                        "name": "First",
+                        "description": "First line\nSecond line",
+                        "entries": [{"item": "A"}, {"item": "C"}],
+                    },
                     "grouped": {"name": "Grouped", "entries": [{"item": "A"}, {"stack": "group"}]},
                     "member": {"name": "Member", "entries": [{"item": "B"}]},
                 },
@@ -58,6 +62,7 @@ def test_chains_are_listed_with_the_default(bridge: ProjectBridge) -> None:
     chains = json.loads(bridge.get_chains())
     assert chains["default"] == "first"
     assert [chain["name"] for chain in chains["chains"]] == ["First", "Grouped", "Member"]
+    assert [chain["description"] for chain in chains["chains"]] == ["First line\nSecond line", "", ""]
 
 
 def test_chain_shows_only_its_items_and_bridges_links_through_the_others(bridge: ProjectBridge) -> None:
@@ -121,7 +126,10 @@ def store_bridge(tmp_path: Path, application: QCoreApplication) -> ProjectBridge
     both = [{"item": "T"}, {"item": "S"}]
     project = {
         "project": {
-            "chains": {"default": None, "items": {"a": {"name": "A", "entries": both}, "b": {"name": "B", "entries": both}}},
+            "chains": {
+                "default": None,
+                "items": {"a": {"name": "A", "entries": both}, "b": {"name": "B", "entries": both}},
+            },
             "connections": [{"from": ["T", "right"], "to": ["S", "left"]}],
         },
         "items": {"T": _item("Tool", 0.0), "S": _item("Data Store", 100.0)},

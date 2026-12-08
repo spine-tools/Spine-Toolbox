@@ -1130,14 +1130,17 @@ class ProjectBridge(QObject):
 
     @Slot(result=str)
     def get_chains(self) -> str:
-        """Returns the User Mode chains as JSON: {"default": key or null, "chains": [{"key", "name"}]}."""
+        """Returns the User Mode chains and their descriptions as JSON."""
         chains = self._load().get("project", {}).get("chains", {})
         default = chains.get("default")
         items = chains.get("items", {})
         return json.dumps(
             {
                 "default": default if default in items else None,
-                "chains": [{"key": key, "name": chain.get("name", key)} for key, chain in items.items()],
+                "chains": [
+                    {"key": key, "name": chain.get("name", key), "description": chain.get("description", "")}
+                    for key, chain in items.items()
+                ],
             }
         )
 

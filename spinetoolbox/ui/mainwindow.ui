@@ -410,6 +410,38 @@
       </layout>
      </item>
      <item>
+      <widget class="QLabel" name="label_chain_description">
+       <property name="text">
+        <string>Description of selected chain</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPlainTextEdit" name="plainTextEdit_chain_description">
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>64</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>16777215</width>
+         <height>120</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>Changes are included when the project is saved</string>
+       </property>
+       <property name="undoRedoEnabled">
+        <bool>false</bool>
+       </property>
+       <property name="placeholderText">
+        <string>Enter a description for this chain</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QLabel" name="label_chain_items">
        <property name="text">
         <string>Items in selected chain</string>

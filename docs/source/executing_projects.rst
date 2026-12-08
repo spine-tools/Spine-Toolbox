@@ -61,6 +61,11 @@ After you press the |play-all| button, you can follow the progress
 and the current executed item in the **Event Log**.
 **Design view** also animates the execution.
 
+In Developer Mode, use **Workflow Chains** to create a chain from selected items and add an optional
+description. Select a chain to edit its description directly in the **Workflow Chains** panel.
+Description changes are saved with the project.
+In User Mode, descriptions for the selected chains appear above the workflow.
+
 In User Mode, select an item with an error and choose **View error log**, or click the failed
 item's red cross, to see its captured messages and output. For a stack, the log identifies the
 failed member and any filter execution.

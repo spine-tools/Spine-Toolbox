@@ -1,19 +1,31 @@
+from collections.abc import Iterator
 import copy
+import json
+from pathlib import Path
 from types import SimpleNamespace
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt, Signal
 from PySide6.QtGui import QUndoStack
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QGraphicsItem,
     QGraphicsScene,
     QGraphicsView,
+    QInputDialog,
     QListWidget,
     QMainWindow,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
 )
 import pytest
+from spinetoolbox.config import PROJECT_CONFIG_DIR_NAME, PROJECT_FILENAME
+from spinetoolbox.frontend.qt_ui.project_bridge import ProjectBridge
+from spinetoolbox.frontend.qt_ui.user_mode_widget import UserModeWidget
+from spinetoolbox.project import SpineToolboxProject
+from spinetoolbox.project_settings import ProjectSettings
 from spinetoolbox.ui.mainwindow import Ui_MainWindow
 from spinetoolbox.widgets.workflow_chains_panel import WorkflowChainsPanel
 
@@ -58,7 +70,7 @@ def application() -> QApplication:
 
 
 @pytest.fixture
-def toolbox(application: QApplication) -> QObject:
+def toolbox(application: QApplication) -> Iterator[QObject]:
     window = QObject()
     scene = QGraphicsScene(window)
     project = Project(scene)
@@ -67,6 +79,7 @@ def toolbox(application: QApplication) -> QObject:
     window.ui = SimpleNamespace(
         listWidget_chains=QListWidget(),
         listWidget_chain_items=QListWidget(),
+        plainTextEdit_chain_description=QPlainTextEdit(),
         graphicsView=QGraphicsView(scene),
         **{
             f"pushButton_chain_{name}": QPushButton()
@@ -74,9 +87,11 @@ def toolbox(application: QApplication) -> QObject:
         },
     )
     window.ui.listWidget_chain_items.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+    window.ui.plainTextEdit_chain_description.setUndoRedoEnabled(False)
     window.panel = WorkflowChainsPanel(window)
     project.chains_changed.connect(window.panel.refresh)
-    return window
+    yield window
+    window.undo_stack.clear()
 
 
 def _listed_items(toolbox: QObject) -> list[str]:
@@ -86,6 +101,112 @@ def _listed_items(toolbox: QObject) -> list[str]:
 
 def _selected_icons(toolbox: QObject) -> set[str]:
     return {name for name, icon in toolbox.project().icons.items() if icon.isSelected()}
+
+
+def test_new_chain_saves_optional_description_and_supports_undo(
+    toolbox: QObject, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toolbox.panel, "_selected_entries", lambda: [{"item": "A"}])
+    monkeypatch.setattr(toolbox.panel, "_ask_name", lambda title: "New")
+    monkeypatch.setattr(QInputDialog, "getMultiLineText", lambda *args: ("First line\nSecond line", True))
+    toolbox.ui.pushButton_chain_new.click()
+    assert toolbox.project().chains["chain_3"]["description"] == "First line\nSecond line"
+    toolbox.undo_stack.undo()
+    assert "chain_3" not in toolbox.project().chains
+    toolbox.undo_stack.redo()
+    assert toolbox.project().chains["chain_3"]["description"] == "First line\nSecond line"
+
+
+def test_cancelling_new_chain_description_does_not_create_chain(
+    toolbox: QObject, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toolbox.panel, "_selected_entries", lambda: [{"item": "A"}])
+    monkeypatch.setattr(toolbox.panel, "_ask_name", lambda title: "New")
+    monkeypatch.setattr(QInputDialog, "getMultiLineText", lambda *args: ("Ignored", False))
+    toolbox.ui.pushButton_chain_new.click()
+    assert "chain_3" not in toolbox.project().chains
+
+
+def test_edit_description_for_legacy_chain_and_undo(toolbox: QObject) -> None:
+    toolbox.ui.listWidget_chains.setCurrentRow(0)
+    description = toolbox.ui.plainTextEdit_chain_description
+    QTest.keyClicks(description, "Details")
+    assert toolbox.project().chains["first"]["description"] == "Details"
+    assert description.toPlainText() == "Details"
+    assert description.textCursor().position() == len("Details")
+    assert toolbox.undo_stack.count() == 1
+    QTest.keyClick(description, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert "description" not in toolbox.project().chains["first"]
+    assert description.toPlainText() == ""
+    QTest.keyClick(description, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+    assert toolbox.project().chains["first"]["description"] == "Details"
+    assert description.toPlainText() == "Details"
+
+
+def test_selected_chain_description_updates_and_clears(toolbox: QObject) -> None:
+    toolbox.project().chains["first"]["description"] = "First\n<details>"
+    toolbox.project().chains["second"]["description"] = "Second"
+    chains = toolbox.ui.listWidget_chains
+    description = toolbox.ui.plainTextEdit_chain_description
+    assert description.toPlainText() == ""
+    assert not description.isEnabled()
+    chains.setCurrentRow(0)
+    assert description.isEnabled()
+    assert description.toPlainText() == "First\n<details>"
+    chains.setCurrentRow(1)
+    assert description.toPlainText() == "Second"
+    chains.clearSelection()
+    assert description.toPlainText() == ""
+    assert not description.isEnabled()
+
+
+def test_edits_to_different_chains_are_separately_undoable(toolbox: QObject) -> None:
+    chains = toolbox.ui.listWidget_chains
+    description = toolbox.ui.plainTextEdit_chain_description
+    chains.setCurrentRow(0)
+    QTest.keyClicks(description, "First")
+    chains.setCurrentRow(1)
+    QTest.keyClicks(description, "Second")
+    assert toolbox.undo_stack.count() == 2
+    toolbox.undo_stack.undo()
+    assert "description" not in toolbox.project().chains["second"]
+    assert toolbox.project().chains["first"]["description"] == "First"
+
+
+def test_description_edit_respects_saved_undo_boundary(toolbox: QObject) -> None:
+    toolbox.ui.listWidget_chains.setCurrentRow(0)
+    description = toolbox.ui.plainTextEdit_chain_description
+    QTest.keyClicks(description, "Saved")
+    toolbox.undo_stack.setClean()
+    QTest.keyClicks(description, " later")
+    toolbox.undo_stack.undo()
+    assert toolbox.undo_stack.isClean()
+    assert description.toPlainText() == "Saved"
+
+
+def test_reverting_description_to_original_leaves_project_clean(toolbox: QObject) -> None:
+    toolbox.ui.listWidget_chains.setCurrentRow(0)
+    description = toolbox.ui.plainTextEdit_chain_description
+    QTest.keyClicks(description, "x")
+    QTest.keyClick(description, Qt.Key.Key_Backspace)
+    assert toolbox.undo_stack.isClean()
+    assert description.toPlainText() == ""
+
+
+def test_chain_description_is_saved_for_user_mode(toolbox: QObject, tmp_path: Path, app_settings, logger) -> None:
+    project = SpineToolboxProject(toolbox, str(tmp_path), [], app_settings, ProjectSettings(), logger)
+    project.set_chains({"first": {"name": "First", "description": "Saved description", "entries": []}}, "first")
+    project.save()
+    toolbox.project = lambda: project
+    project.chains_changed.connect(toolbox.panel.refresh)
+    toolbox.panel.refresh()
+    toolbox.ui.listWidget_chains.setCurrentRow(0)
+    toolbox.ui.plainTextEdit_chain_description.setPlainText("Edited description")
+    assert not toolbox.undo_stack.isClean()
+    assert json.loads(ProjectBridge(tmp_path).get_chains())["chains"][0]["description"] == "Saved description"
+    project.save()
+    chains = json.loads(ProjectBridge(tmp_path).get_chains())
+    assert chains["chains"][0]["description"] == "Edited description"
 
 
 def test_selecting_a_chain_displays_and_selects_its_items(toolbox: QObject) -> None:
@@ -215,14 +336,75 @@ def test_designer_chain_panel_selects_and_removes_items(application: QApplicatio
     scene = QGraphicsScene(window)
     QGraphicsView.setScene(ui.graphicsView, scene)
     project = Project(scene)
+    project.chains["first"]["description"] = "Chain details"
     window.project = lambda: project
     panel = WorkflowChainsPanel(window)
     project.chains_changed.connect(panel.refresh)
     assert ui.listWidget_chain_items.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection
     ui.listWidget_chains.setCurrentRow(0)
+    assert not ui.plainTextEdit_chain_description.isReadOnly()
+    assert not ui.plainTextEdit_chain_description.isUndoRedoEnabled()
+    assert ui.plainTextEdit_chain_description.toPlainText() == "Chain details"
     assert _listed_items(window) == ["A", "B", "C"]
     ui.listWidget_chain_items.item(0).setSelected(True)
     ui.pushButton_chain_remove_items.click()
     assert _listed_items(window) == ["B", "C"]
     assert _selected_icons(window) == {"B", "C"}
+    window.undo_stack.clear()
     window.close()
+
+
+def test_user_mode_banner_tracks_selected_chain_descriptions(application: QApplication, tmp_path: Path) -> None:
+    long_description = "Description line\n" * 50
+    config = tmp_path / PROJECT_CONFIG_DIR_NAME / PROJECT_FILENAME
+    config.parent.mkdir()
+    config.write_text(
+        json.dumps(
+            {
+                "project": {
+                    "chains": {
+                        "default": "first",
+                        "items": {
+                            "first": {"name": "First", "description": "First description", "entries": []},
+                            "second": {"name": "Second", "description": "Second description", "entries": []},
+                            "long": {"name": "Long", "description": long_description, "entries": []},
+                            "legacy": {"name": "Legacy", "entries": []},
+                        },
+                    }
+                },
+                "items": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    widget = UserModeWidget(str(tmp_path))
+    widget.resize(1000, 700)
+    widget.show()
+    application.processEvents()
+    root = widget.rootObject()
+    assert root is not None, widget.errors()
+    banner = root.findChild(QObject, "chainBanner")
+    canvas = root.findChild(QObject, "workflowCanvas")
+
+    def descriptions() -> list[str]:
+        def children(item: QQuickItem) -> list[QQuickItem]:
+            return [item] + [descendant for child in item.childItems() for descendant in children(child)]
+
+        return [item.property("text") for item in children(banner) if item.objectName() == "chainDescriptionText"]
+
+    assert banner.property("visible")
+    assert descriptions() == ["First description"]
+    assert canvas.property("y") >= banner.property("y") + banner.property("height") + 24
+    QMetaObject.invokeMethod(root, "toggleChain", Q_ARG("QVariant", "second"))
+    application.processEvents()
+    assert descriptions() == ["First description", "Second description"]
+    QMetaObject.invokeMethod(root, "selectChain", Q_ARG("QVariant", "legacy"))
+    application.processEvents()
+    assert not banner.property("visible")
+    QMetaObject.invokeMethod(root, "selectChain", Q_ARG("QVariant", "long"))
+    QTest.qWait(50)
+    scroll = root.findChild(QObject, "chainDescriptionScroll")
+    assert descriptions() == [long_description]
+    assert banner.property("height") <= 160
+    assert scroll.property("contentHeight") > scroll.property("height")
+    widget.close()

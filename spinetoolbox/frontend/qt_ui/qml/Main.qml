@@ -479,6 +479,9 @@ Rectangle {
 
     property string defaultChain: ""
     property var chainList: []
+    readonly property var describedChains: root.chainList.filter(function (chain) {
+        return root.selectedChains.indexOf(chain.key) >= 0 && chain.description.trim() !== ""
+    })
 
     function loadChains(useDefault) {
         if (typeof projectBridge === "undefined")
@@ -1328,9 +1331,10 @@ Rectangle {
                     // scrollable so fixed-position cards stay reachable on narrow windows
                     Flickable {
                         id: designFlick
+                        objectName: "workflowCanvas"
 
-                        anchors.top: canvasHeader.bottom
-                        anchors.topMargin: 16
+                        anchors.top: chainBanner.bottom
+                        anchors.topMargin: chainBanner.visible ? 24 : 16
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
@@ -1749,13 +1753,71 @@ Rectangle {
                     }
 
                     Rectangle {
+                        id: chainBanner
+                        objectName: "chainBanner"
+                        anchors.top: canvasHeader.bottom
+                        anchors.topMargin: visible ? 16 : 0
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 24
+                        anchors.rightMargin: 24
+                        visible: root.describedChains.length > 0
+                        height: visible ? Math.min(chainDescriptions.implicitHeight + 32,
+                                                   Math.max(70, Math.min(160, designCanvas.height * 0.3))) : 0
+                        radius: 8
+                        color: "#ffffff"
+                        border.color: "#d8e2dc"
+
+                        ScrollView {
+                            id: chainDescriptionScroll
+                            objectName: "chainDescriptionScroll"
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            clip: true
+
+                            Column {
+                                id: chainDescriptions
+                                width: chainDescriptionScroll.availableWidth
+                                spacing: 12
+
+                                Repeater {
+                                    model: root.describedChains
+
+                                    Column {
+                                        width: chainDescriptions.width
+                                        spacing: 4
+
+                                        Label {
+                                            width: parent.width
+                                            text: modelData.name
+                                            textFormat: Text.PlainText
+                                            font.bold: true
+                                            color: "#1e3a2f"
+                                            wrapMode: Text.Wrap
+                                        }
+
+                                        Label {
+                                            objectName: "chainDescriptionText"
+                                            width: parent.width
+                                            text: modelData.description
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                            color: "#334155"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
                         id: dataStoreInspector
 
                         objectName: "dataStoreInspector"
                         visible: root.currentView === "workflow" && root.selectedDataStoreName !== ""
-                        anchors.top: parent.top
+                        anchors.top: chainBanner.bottom
                         anchors.right: parent.right
-                        anchors.topMargin: 76
+                        anchors.topMargin: 16
                         anchors.rightMargin: 24
                         width: 350
                         height: inspectorContent.implicitHeight + 28

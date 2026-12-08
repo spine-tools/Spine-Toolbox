@@ -14,9 +14,10 @@
 
 import json
 import typing
-from PySide6.QtCore import QObject, QSignalBlocker, Qt, Slot
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, Qt, Slot
+from PySide6.QtGui import QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QInputDialog, QListWidgetItem, QMessageBox
-from ..project_commands import SetChainsCommand
+from ..project_commands import SetChainDescriptionCommand, SetChainsCommand
 from ..project_item_icon import ProjectItemIcon
 
 if typing.TYPE_CHECKING:
@@ -34,10 +35,13 @@ class WorkflowChainsPanel(QObject):
         ui = toolbox.ui
         self._list = ui.listWidget_chains
         self._items = ui.listWidget_chain_items
+        self._description = ui.plainTextEdit_chain_description
+        self._description.installEventFilter(self)
         self._list.setToolTip("Click a chain to select its items in Design View")
         self._list.itemClicked.connect(self._select_chain_items)
         self._list.itemSelectionChanged.connect(self._chain_selection_changed)
         self._items.itemSelectionChanged.connect(self._update_buttons)
+        self._description.textChanged.connect(self._edit_description)
         ui.pushButton_chain_new.clicked.connect(self._new_chain)
         ui.pushButton_chain_rename.clicked.connect(self._rename_chain)
         ui.pushButton_chain_default.clicked.connect(self._toggle_default)
@@ -46,6 +50,22 @@ class WorkflowChainsPanel(QObject):
         ui.pushButton_chain_remove_items.clicked.connect(self._remove_items)
         toolbox.undo_stack.indexChanged.connect(self.refresh)
         self.refresh()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if isinstance(event, QKeyEvent) and watched is self._description:
+            undo = event.matches(QKeySequence.StandardKey.Undo)
+            redo = event.matches(QKeySequence.StandardKey.Redo)
+            if undo or redo:
+                if event.type() == QEvent.Type.ShortcutOverride:
+                    event.accept()
+                    return True
+                if event.type() == QEvent.Type.KeyPress:
+                    if undo:
+                        self._toolbox.undo_stack.undo()
+                    else:
+                        self._toolbox.undo_stack.redo()
+                    return True
+        return super().eventFilter(watched, event)
 
     @Slot()
     def refresh(self) -> None:
@@ -63,6 +83,7 @@ class WorkflowChainsPanel(QObject):
                     if key == current_key:
                         self._list.setCurrentItem(item)
         self._populate_items()
+        self._populate_description()
         names = [self._items.item(i).data(_KEY_ROLE) for i in range(self._items.count())]
         if self._current_key() is not None and names != previous_names:
             self._select_chain_items(self._list.currentItem())
@@ -71,9 +92,18 @@ class WorkflowChainsPanel(QObject):
     def _chain_selection_changed(self) -> None:
         self._items.clearSelection()
         self._populate_items()
+        self._populate_description()
         if self._current_key() is not None:
             self._select_chain_items(self._list.currentItem())
         self._update_buttons()
+
+    def _populate_description(self) -> None:
+        key = self._current_key()
+        description = self._toolbox.project().chains[key].get("description", "") if key is not None else ""
+        self._description.setEnabled(key is not None)
+        if self._description.toPlainText() != description:
+            with QSignalBlocker(self._description):
+                self._description.setPlainText(description)
 
     def _populate_items(self) -> None:
         project = self._toolbox.project()
@@ -165,13 +195,16 @@ class WorkflowChainsPanel(QObject):
         name = self._ask_name("New chain")
         if name is None:
             return
+        description, ok = QInputDialog.getMultiLineText(self._toolbox, "New chain", "Description (optional):")
+        if not ok:
+            return
         project = self._toolbox.project()
         chains = self._copy_chains()
         index = len(chains) + 1
         while f"chain_{index}" in chains:
             index += 1
         key = f"chain_{index}"
-        chains[key] = {"name": name, "entries": entries}
+        chains[key] = {"name": name, "description": description, "entries": entries}
         # the first chain becomes the default so User Mode has something to open on
         self._push(chains, project.default_chain or key, f"add chain '{name}'")
 
@@ -184,6 +217,16 @@ class WorkflowChainsPanel(QObject):
             return
         chains[key]["name"] = name
         self._push(chains, self._toolbox.project().default_chain, f"rename chain to '{name}'")
+
+    @Slot()
+    def _edit_description(self) -> None:
+        key = self._current_key()
+        chains = self._copy_chains()
+        description = self._description.toPlainText()
+        if description == chains[key].get("description", ""):
+            return
+        chains[key]["description"] = description
+        self._toolbox.undo_stack.push(SetChainDescriptionCommand(self._toolbox.project(), chains, key))
 
     @Slot(bool)
     def _toggle_default(self, _checked: bool = False) -> None:

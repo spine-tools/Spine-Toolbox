@@ -30,9 +30,9 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QConicalGradient,
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDockWidget, QFrame,
     QGraphicsView, QHBoxLayout, QHeaderView, QLabel,
     QListWidget, QListWidgetItem, QMainWindow, QMenu,
-    QMenuBar, QPushButton, QSizePolicy, QSplitter,
-    QStatusBar, QTabWidget, QToolButton, QTreeView,
-    QVBoxLayout, QWidget)
+    QMenuBar, QPlainTextEdit, QPushButton, QSizePolicy,
+    QSplitter, QStatusBar, QTabWidget, QToolButton,
+    QTreeView, QVBoxLayout, QWidget)
 
 from spinetoolbox.widgets.custom_qgraphicsviews import DesignQGraphicsView
 from spinetoolbox.widgets.custom_qtextbrowser import CustomQTextBrowser
@@ -377,6 +377,19 @@ class Ui_MainWindow(object):
 
 
         self.verticalLayout_chains.addLayout(self.horizontalLayout_chains)
+
+        self.label_chain_description = QLabel(self.dockWidgetContents_chains)
+        self.label_chain_description.setObjectName(u"label_chain_description")
+
+        self.verticalLayout_chains.addWidget(self.label_chain_description)
+
+        self.plainTextEdit_chain_description = QPlainTextEdit(self.dockWidgetContents_chains)
+        self.plainTextEdit_chain_description.setObjectName(u"plainTextEdit_chain_description")
+        self.plainTextEdit_chain_description.setMinimumSize(QSize(0, 64))
+        self.plainTextEdit_chain_description.setMaximumSize(QSize(16777215, 120))
+        self.plainTextEdit_chain_description.setUndoRedoEnabled(False)
+
+        self.verticalLayout_chains.addWidget(self.plainTextEdit_chain_description)
 
         self.label_chain_items = QLabel(self.dockWidgetContents_chains)
         self.label_chain_items.setObjectName(u"label_chain_items")
@@ -724,6 +737,11 @@ class Ui_MainWindow(object):
 #endif // QT_CONFIG(tooltip)
         self.pushButton_chain_default.setText(QCoreApplication.translate("MainWindow", u"Set default", None))
         self.pushButton_chain_delete.setText(QCoreApplication.translate("MainWindow", u"Delete", None))
+        self.label_chain_description.setText(QCoreApplication.translate("MainWindow", u"Description of selected chain", None))
+#if QT_CONFIG(tooltip)
+        self.plainTextEdit_chain_description.setToolTip(QCoreApplication.translate("MainWindow", u"Changes are included when the project is saved", None))
+#endif // QT_CONFIG(tooltip)
+        self.plainTextEdit_chain_description.setPlaceholderText(QCoreApplication.translate("MainWindow", u"Enter a description for this chain", None))
         self.label_chain_items.setText(QCoreApplication.translate("MainWindow", u"Items in selected chain", None))
 #if QT_CONFIG(tooltip)
         self.pushButton_chain_add_items.setToolTip(QCoreApplication.translate("MainWindow", u"Add the items selected in Design View to the chain", None))
