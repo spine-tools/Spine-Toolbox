@@ -66,6 +66,7 @@ from spinetoolbox.helpers import (
     tuple_itemgetter,
     unique_name,
     update_recent_projects,
+    wrap_rich_text,
 )
 from tests.mock_helpers import TestCaseWithQApplication, q_object
 
@@ -487,27 +488,49 @@ class TestHTMLTagFilter(unittest.TestCase):
         self.assertEqual(tag_filter.drain(), "First line\nsecond line")
 
 
-class TestPlainToRich(unittest.TestCase):
+class TestWrapRichText:
+    def test_keeps_markup(self):
+        assert wrap_rich_text("") == "<qt></qt>"
+        assert wrap_rich_text("Type <b>float</b><br>length: 3") == "<qt>Type <b>float</b><br>length: 3</qt>"
+
+
+class TestPlainToRich:
     def test_final_string_is_rich_text(self):
-        self.assertEqual(plain_to_rich(""), "<qt></qt>")
-        self.assertEqual(
-            plain_to_rich("Just a plain string making its way to rich."),
-            "<qt>Just a plain string making its way to rich.</qt>",
+        assert plain_to_rich("") == "<qt></qt>"
+        assert (
+            plain_to_rich("Just a plain string making its way to rich.")
+            == "<qt>Just a plain string making its way to rich.</qt>"
         )
 
+    def test_line_breaks_become_br(self):
+        assert plain_to_rich("Summary.\n- first\n- second") == "<qt>Summary.<br>- first<br>- second</qt>"
+        assert plain_to_rich("Windows\r\nline breaks") == "<qt>Windows<br>line breaks</qt>"
+        assert plain_to_rich("Empty line\n\nbetween") == "<qt>Empty line<br><br>between</qt>"
 
-class TestListToRichText(unittest.TestCase):
+    def test_markup_characters_are_escaped(self):
+        assert plain_to_rich("x < 5 & y > 2") == "<qt>x &lt; 5 &amp; y &gt; 2</qt>"
+        assert plain_to_rich("<b>not bold</b>") == "<qt>&lt;b&gt;not bold&lt;/b&gt;</qt>"
+        assert plain_to_rich('"quoted"') == '<qt>"quoted"</qt>'
+
+
+class TestListToRichText:
     def test_makes_rich_text(self):
-        self.assertEqual(list_to_rich_text([]), "<qt></qt>")
-        self.assertEqual(list_to_rich_text(["single"]), "<qt>single</qt>")
-        self.assertEqual(list_to_rich_text(["first", "second"]), "<qt>first<br>second</qt>")
+        assert list_to_rich_text([]) == "<qt></qt>"
+        assert list_to_rich_text(["single"]) == "<qt>single</qt>"
+        assert list_to_rich_text(["first", "second"]) == "<qt>first<br>second</qt>"
+
+    def test_items_are_escaped(self):
+        assert list_to_rich_text(["a < b", "c & d"]) == "<qt>a &lt; b<br>c &amp; d</qt>"
 
 
-class TestPlainToToolTip(unittest.TestCase):
+class TestPlainToToolTip:
     def test_makes_tool_tips(self):
-        self.assertIsNone(plain_to_tool_tip(None))
-        self.assertIsNone(plain_to_tool_tip(""))
-        self.assertEqual(plain_to_tool_tip("Is not None."), plain_to_rich("Is not None."))
+        assert plain_to_tool_tip(None) is None
+        assert plain_to_tool_tip("") is None
+        assert plain_to_tool_tip("Is not None.") == plain_to_rich("Is not None.")
+
+    def test_multi_line_description(self):
+        assert plain_to_tool_tip("Capacity [MW].\n- must be >= 0") == "<qt>Capacity [MW].<br>- must be &gt;= 0</qt>"
 
 
 class TestAddKeyboardShortcutToToolTip(TestCaseWithQApplication):

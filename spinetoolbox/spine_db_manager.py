@@ -65,7 +65,14 @@ from .cache_graphs import EntityScenarioActivityGraph, RelationshipClassGraph, R
 from .database_display_names import NameRegistry
 from .exceptions import DatabaseMappingClosed
 from .fetch_parent import FetchParent
-from .helpers import DBMapDictItems, DBMapPublicItems, busy_effect, normcase_database_url_path, plain_to_tool_tip
+from .helpers import (
+    DBMapDictItems,
+    DBMapPublicItems,
+    busy_effect,
+    normcase_database_url_path,
+    plain_to_tool_tip,
+    wrap_rich_text,
+)
 from .mvcmodels.shared import INVALID_TYPE, PARAMETER_TYPE_VALIDATION_ROLE, PARSED_ROLE, TYPE_NOT_VALIDATED, VALID_TYPE
 from .parameter_type_validation import ParameterTypeValidator
 from .spine_db_commands import (
@@ -776,14 +783,16 @@ class SpineDBManager(QObject):
         if isinstance(parsed_data, TimeSeriesFixedResolution):
             resolution = [relativedelta_to_duration(r) for r in parsed_data.resolution]
             resolution = ", ".join(resolution)
-            tool_tip_data = f"Start: {parsed_data.start}<br>resolution: [{resolution}]<br>length: {len(parsed_data)}"
-        elif isinstance(parsed_data, TimeSeriesVariableResolution):
-            tool_tip_data = f"Start: {parsed_data.indexes[0]}<br>resolution: variable<br>length: {len(parsed_data)}"
-        elif isinstance(parsed_data, ParameterValueFormatError):
-            tool_tip_data = str(parsed_data)
-        else:
-            tool_tip_data = None
-        return plain_to_tool_tip(tool_tip_data)
+            return wrap_rich_text(
+                f"Start: {parsed_data.start}<br>resolution: [{resolution}]<br>length: {len(parsed_data)}"
+            )
+        if isinstance(parsed_data, TimeSeriesVariableResolution):
+            return wrap_rich_text(
+                f"Start: {parsed_data.indexes[0]}<br>resolution: variable<br>length: {len(parsed_data)}"
+            )
+        if isinstance(parsed_data, ParameterValueFormatError):
+            return plain_to_tool_tip(str(parsed_data))
+        return None
 
     def _tool_tip_for_invalid_parameter_type(self, item: PublicItem) -> str:
         """Returns tool tip for parameter (default) values that have an invalid type."""
@@ -793,8 +802,8 @@ class SpineDBManager(QObject):
             definition = item
         type_list = definition["parameter_type_list"]
         if len(type_list) == 1:
-            return plain_to_tool_tip(f"Expected value's type to be <b>{type_list[0]}</b>.")
-        return plain_to_tool_tip(f"Expected value's type to be one of <b>{', '.join(type_list)}</b>.")
+            return wrap_rich_text(f"Expected value's type to be <b>{type_list[0]}</b>.")
+        return wrap_rich_text(f"Expected value's type to be one of <b>{', '.join(type_list)}</b>.")
 
     def _format_list_value(
         self, db_map: DatabaseMapping, item_type: ItemType, value: Value, list_value_id: TempId

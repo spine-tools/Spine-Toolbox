@@ -11,6 +11,7 @@
 ######################################################################################################################
 import unittest
 from unittest import mock
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 from spinedb_api import to_database
 from spinetoolbox.helpers import signal_waiter
@@ -80,6 +81,10 @@ class TestTypeValidator(TestCaseWithQApplication):
                 waiter.args,
                 ([ValidationKey("parameter_definition", id(self._db_map), price["id"].private_id)], [False]),
             )
+        self.assertEqual(
+            self._db_mngr.get_value(self._db_map, price, Qt.ItemDataRole.ToolTipRole),
+            "<qt>Expected value's type to be <b>str</b>.</qt>",
+        )
 
     def test_valid_parameter_value(self):
         self._assert_success(self._db_map.add_entity_class_item(name="Recipe"))

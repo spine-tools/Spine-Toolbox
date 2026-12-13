@@ -21,6 +21,7 @@ from enum import Enum, unique
 import functools
 import gc
 import glob
+import html
 from html.parser import HTMLParser
 import itertools
 import json
@@ -1700,39 +1701,23 @@ class SealCommand(QUndoCommand):
         return self._id
 
 
-def plain_to_rich(text: str) -> str:
-    """Turns plain strings into rich text.
-
-    Args:
-        text: string to convert
-
-    Returns:
-        rich text string
-    """
+def wrap_rich_text(text: str) -> str:
+    """Marks a string that already contains HTML markup as Qt rich text."""
     return "<qt>" + text + "</qt>"
 
 
+def plain_to_rich(text: str) -> str:
+    """Turns plain text into rich text, escaping markup characters and keeping line breaks."""
+    return wrap_rich_text("<br>".join(html.escape(text, quote=False).splitlines()))
+
+
 def list_to_rich_text(data: Iterable[str]) -> str:
-    """Turns a sequence of strings into rich text list.
-
-    Args:
-        data: iterable to convert
-
-    Returns:
-        rich text string
-    """
-    return plain_to_rich("<br>".join(data))
+    """Turns a sequence of plain strings into rich text with one string per line."""
+    return plain_to_rich("\n".join(data))
 
 
 def plain_to_tool_tip(text: str | None) -> str | None:
-    """Turns plain strings into rich text and empty strings/Nones to None.
-
-    Args:
-        text: string to convert
-
-    Returns:
-        rich text string or None
-    """
+    """Turns plain strings into rich text and empty strings/Nones to None."""
     return plain_to_rich(text) if text else None
 
 

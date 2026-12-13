@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
 
 ### Fixed
 
+- Tool tips that show descriptions (e.g. parameter definition, entity and alternative descriptions
+  in the Spine database editor) keep the description's line breaks, and characters such as `<`, `>`
+  and `&` in a description are shown as they are instead of being read as markup.
+
 ### Security
 
 ## [0.10.11]
