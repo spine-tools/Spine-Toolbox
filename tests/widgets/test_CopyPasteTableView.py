@@ -206,7 +206,14 @@ class TestCopyPasteTableView(TestCaseWithQApplication):
 
 
 def test_system_lc_numeric_tolerates_missing_system_locale(monkeypatch) -> None:
-    monkeypatch.setenv("LC_ALL", "xx_XX.UTF-8")
+    setlocale = locale.setlocale
+
+    def fail_on_system_locale(category, name=None):
+        if name == "":
+            raise locale.Error("unsupported locale setting")
+        return setlocale(category, name)
+
+    monkeypatch.setattr(locale, "setlocale", fail_on_system_locale)
     lc_numeric = locale.getlocale(locale.LC_NUMERIC)
     with system_lc_numeric():
         assert locale.getlocale(locale.LC_NUMERIC) == lc_numeric
