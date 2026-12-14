@@ -14,8 +14,10 @@
 
 import itertools
 from unittest.mock import patch
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 from spinedb_api import Map
+from spinetoolbox.helpers import markdown_to_rich
 from tests.mock_helpers import assert_table_model_data_pytest, fetch_model
 
 
@@ -94,6 +96,20 @@ class TestParameterValuePivotTableModel:
             [None, None, None, None],
         ]
         assert_table_model_data_pytest(model, expected)
+
+    def test_header_tool_tip_renders_description_as_markdown(self, db_map, db_mngr, db_editor):
+        self._fill_model_with_data(db_map, db_mngr, db_editor)
+        model = self._start(db_mngr, db_editor)
+        description = "First `object`.\n- **big**\n- round"
+        entity_id = db_map.entity(entity_class_name="class1", name="object1")["id"]
+        db_mngr.update_items("entity", {db_map: [{"id": entity_id, "description": description}]})
+        header_item = model.top_left_headers["class1"]
+        assert header_item.header_data((db_map, entity_id)) == "object1"
+        tool_tip = header_item.header_data((db_map, entity_id), Qt.ItemDataRole.ToolTipRole)
+        assert tool_tip == markdown_to_rich(description)
+        assert "<li" in tool_tip
+        other_id = db_map.entity(entity_class_name="class1", name="object2")["id"]
+        assert header_item.header_data((db_map, other_id), Qt.ItemDataRole.ToolTipRole) is None
 
     def test_header_row_count(self, db_map, db_mngr, db_editor):
         self._fill_model_with_data(db_map, db_mngr, db_editor)

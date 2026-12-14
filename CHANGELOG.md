@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
 - Tool tips that show descriptions (e.g. parameter definition, entity and alternative descriptions
   in the Spine database editor) keep the description's line breaks, and characters such as `<`, `>`
   and `&` in a description are shown as they are instead of being read as markup.
+- Hovering over an entity in the frozen table of the Spine database editor's pivot view
+  no longer raises an error; the tool tip shows the entity's description.
 - Copying and pasting in tables no longer fails silently when the system locale
   (e.g. `LC_NUMERIC`) names a locale that is not installed.
 

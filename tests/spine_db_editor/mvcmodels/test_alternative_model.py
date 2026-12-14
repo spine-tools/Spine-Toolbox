@@ -14,7 +14,9 @@
 
 import pickle
 from unittest.mock import MagicMock, patch
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
+from spinetoolbox.helpers import markdown_to_rich
 from spinetoolbox.spine_db_editor.mvcmodels import mime_types
 from spinetoolbox.spine_db_editor.mvcmodels.alternative_model import AlternativeModel
 from spinetoolbox.spine_db_editor.widgets.spine_db_editor import SpineDBEditor
@@ -106,6 +108,25 @@ class TestAlternativeModel(TestCaseWithQApplication):
             [{self.db_codename: [["Base", "Base alternative"], ["Type new alternative name here...", ""]]}, None]
         ]
         self.assertEqual(data, expected)
+
+    def test_description_column_tool_tip_renders_markdown(self):
+        description = "Prices from `2030`.\n- **high** demand\n- low wind"
+        self._db_mngr.add_items("alternative", {self._db_map: [{"name": "future", "description": description}]})
+        model = AlternativeModel(self._db_editor, self._db_mngr, self._db_map)
+        model.build_tree()
+        _fetch_all_recursively(model)
+        root_index = model.index(0, 0)
+        self.assertEqual(model.index(1, 0, root_index).data(), "future")
+        tool_tip = model.index(1, 1, root_index).data(Qt.ItemDataRole.ToolTipRole)
+        self.assertEqual(tool_tip, markdown_to_rich(description))
+        self.assertIn("<li", tool_tip)
+        self.assertEqual(
+            model.index(1, 0, root_index).data(Qt.ItemDataRole.ToolTipRole),
+            "<p>Drag this item on a <b>scenario</b> item in Scenario tree to add it to that scenario.</p>",
+        )
+        placeholder_row = model.rowCount(root_index) - 1
+        self.assertEqual(model.index(placeholder_row, 0, root_index).data(), "Type new alternative name here...")
+        self.assertIsNone(model.index(placeholder_row, 1, root_index).data(Qt.ItemDataRole.ToolTipRole))
 
     def test_mimeData(self):
         model = AlternativeModel(self._db_editor, self._db_mngr, self._db_map)

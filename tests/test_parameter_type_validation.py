@@ -86,6 +86,30 @@ class TestTypeValidator(TestCaseWithQApplication):
             "<qt>Expected value's type to be <b>str</b>.</qt>",
         )
 
+    def test_invalid_parameter_default_value_with_several_allowed_types(self):
+        self._assert_success(self._db_map.add_entity_class_item(name="Recipe"))
+        value, value_type = to_database(23.0)
+        price = self._assert_success(
+            self._db_map.add_parameter_definition_item(
+                name="price",
+                entity_class_name="Recipe",
+                parameter_type_list=("bool", "str"),
+                default_value=value,
+                default_type=value_type,
+            )
+        )
+        with signal_waiter(self._db_mngr.parameter_type_validator.validated, timeout=10.0) as waiter:
+            self._db_mngr.parameter_type_validator.start_validating(self._db_mngr, self._db_map, [price["id"]])
+            waiter.wait()
+            self.assertEqual(
+                waiter.args,
+                ([ValidationKey("parameter_definition", id(self._db_map), price["id"].private_id)], [False]),
+            )
+        self.assertEqual(
+            self._db_mngr.get_value(self._db_map, price, Qt.ItemDataRole.ToolTipRole),
+            "<qt>Expected value's type to be one of <b>bool, str</b>.</qt>",
+        )
+
     def test_valid_parameter_value(self):
         self._assert_success(self._db_map.add_entity_class_item(name="Recipe"))
         self._assert_success(self._db_map.add_entity_item(name="fish_n_chips", entity_class_name="Recipe"))

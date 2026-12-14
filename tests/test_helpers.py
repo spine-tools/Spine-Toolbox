@@ -23,6 +23,7 @@ from PySide6.QtGui import (
     QAction,
     QColor,
     QFont,
+    QFontDatabase,
     QKeySequence,
     QPalette,
     QStandardItem,
@@ -576,7 +577,9 @@ def _fragment_format(rich_text: str, fragment_text: str) -> QTextCharFormat:
 
 
 def _is_code(char_format: QTextCharFormat) -> bool:
-    return char_format.fontFixedPitch() or "monospace" in (char_format.fontFamilies() or [])
+    # Qt's Markdown importer sets code spans in the system's fixed-pitch font, e.g. Courier New on Windows.
+    code_families = {"monospace", QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()}
+    return char_format.fontFixedPitch() or not code_families.isdisjoint(char_format.fontFamilies() or [])
 
 
 def _is_bold(char_format: QTextCharFormat) -> bool:

@@ -353,10 +353,8 @@ class FrozenTableModel(QAbstractTableModel):
             table_name = "parameter_definition"
         elif header == "alternative":
             table_name = "alternative"
-        elif header == "entity":
-            table_name = "entity"
         else:
-            raise RuntimeError(f"Logic error: unknown header '{header}'")
+            table_name = "entity"
         with self.db_mngr.get_lock(db_map):
             description = db_map.mapped_table(table_name)[id_]["description"]
         return description_to_tool_tip(description)
