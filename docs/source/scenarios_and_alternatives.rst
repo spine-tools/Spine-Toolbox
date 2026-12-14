@@ -181,7 +181,7 @@ good_harvest   9
 
 We also have a Tool connected to the results that can compare/analyze/report the prices:
 
-.. image:: img/alternative_filter_workflow.png
+.. image:: img/scens_and_alts/alternative_filter_workflow.png
    :align: center
 
 Want to get a comparison of bad and good harvest?

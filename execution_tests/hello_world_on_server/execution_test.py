@@ -18,17 +18,28 @@ class RunHelloWorldOnServer(unittest.TestCase):
     _zip_fname = PROJECT_ZIP_FILENAME + ".zip"
     _zip_fpath = _root_path.parent / _zip_fname
     _server_secfolder_path = _root_path / "server_secfolder"
+    _port = 58002
 
     def setUp(self):
         test_name = self.id().split(".")[-1]
         if test_name == "test_execution_with_stonehouse_security":
-            self.service = EngineServer("tcp", 50002, ServerSecurityModel.STONEHOUSE, str(self._server_secfolder_path))
+            try:
+                self.service = EngineServer(
+                    "tcp", self._port, ServerSecurityModel.STONEHOUSE, str(self._server_secfolder_path)
+                )
+            except Exception as e:
+                # If this happens frequently, we should change the port number or assign the port number dynamically.
+                # If done dynamically, the client .cfg files must be written by the test
+                self.fail(f"EngineServer startup failed: {type(e).__name__}: {e}")
         else:
-            self.service = EngineServer("tcp", 50002, ServerSecurityModel.NONE, "")
+            try:
+                self.service = EngineServer("tcp", self._port, ServerSecurityModel.NONE, "")
+            except Exception as e:
+                self.fail(f"EngineServer startup failed: {type(e).__name__}: {e}")
         self.context = zmq.Context()
         self.socket = self.context.socket(zmq.DEALER)
         self.socket.identity = "Worker1".encode("ascii")
-        self.socket.connect("tcp://localhost:50002")
+        self.socket.connect(f"tcp://localhost:{self._port}")
         self.pull_socket = self.context.socket(zmq.PULL)
         self.poller = zmq.Poller()
         self.poller.register(self.socket, zmq.POLLIN)
@@ -37,8 +48,10 @@ class RunHelloWorldOnServer(unittest.TestCase):
     def tearDown(self):
         self.service.close()
         if not self.socket.closed:
+            self.socket.setsockopt(zmq.LINGER, 0)
             self.socket.close()
         if not self.pull_socket.closed:
+            self.pull_socket.setsockopt(zmq.LINGER, 0)
             self.pull_socket.close()
         if not self.context.closed:
             self.context.term()
@@ -49,34 +62,36 @@ class RunHelloWorldOnServer(unittest.TestCase):
         if self._tool_output_path.exists():
             shutil.rmtree(self._tool_output_path)
 
-    def test_execution(self):
-        completed = subprocess.run(
-            (
-                sys.executable,
-                "-m",
-                "spinetoolbox",
-                "--execute-only",
-                "--execute-remotely",
-                "server.cfg",
-                str(self._root_path),
+    def _run_execution(self, cfg_file):
+        try:
+            completed = subprocess.run(
+                (
+                    sys.executable,
+                    "-m",
+                    "spinetoolbox",
+                    "--execute-only",
+                    "--execute-remotely",
+                    cfg_file,
+                    str(self._root_path),
+                ),
+                timeout=60,
+                capture_output=True,
+                text=True,
             )
+        except subprocess.TimeoutExpired as e:
+            self.fail(f"hello_world_on_server timeout after {e.timeout}s\nstdout:\n{e.stdout}\nstderr:\n{e.stderr}")
+        self.assertEqual(
+            completed.returncode,
+            0,
+            msg=f"\nSTDOUT:\n{completed.stdout}\n\nSTDERR:\n{completed.stderr}",
         )
-        self.assertEqual(completed.returncode, 0)
+
+    def test_execution(self):
+        self._run_execution("server.cfg")
         self.check_output_file_contents()
 
     def test_execution_with_stonehouse_security(self):
-        completed = subprocess.run(
-            (
-                sys.executable,
-                "-m",
-                "spinetoolbox",
-                "--execute-only",
-                "--execute-remotely",
-                "server_secure.cfg",
-                str(self._root_path),
-            )
-        )
-        self.assertEqual(completed.returncode, 0)
+        self._run_execution("server_secure.cfg")
         self.check_output_file_contents()
 
     def check_output_file_contents(self):

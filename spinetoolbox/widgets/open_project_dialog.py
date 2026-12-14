@@ -13,11 +13,11 @@
 """Contains a class for a widget that represents a 'Open Project Directory' dialog."""
 
 import os
-from PySide6.QtCore import QDir, QModelIndex, QStandardPaths, Qt, Slot, QPoint, QTimer
+from PySide6.QtCore import QDir, QModelIndex, QPoint, QStandardPaths, Qt, QTimer, Slot
 from PySide6.QtGui import QAction, QKeySequence, QValidator
-from PySide6.QtWidgets import QAbstractItemView, QComboBox, QDialog, QFileSystemModel, QApplication
-from spinetoolbox.helpers import ProjectDirectoryIconProvider, is_spine_toolbox_project_dir
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QComboBox, QDialog, QFileSystemModel
 from spinetoolbox.config import LATEST_PROJECT_VERSION
+from spinetoolbox.helpers import ProjectDirectoryIconProvider, is_spine_toolbox_project_dir
 from spinetoolbox.load_project import load_project_dict
 from spinetoolbox.widgets.custom_menus import OpenProjectDialogComboBoxContextMenu
 from spinetoolbox.widgets.notification import Notification

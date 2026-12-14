@@ -32,7 +32,7 @@ A common use case for Importer is to transform data from one or more input files
 as the first step in a workflow.
 The files can be provided by one or more Data Connection items.
 
-.. image:: img/data_connection_importer_data_store.png
+.. image:: img/import_export/data_connection_importer_data_store.png
    :align: center
 
 If importing multiple CSV files with differing contents, it might be beneficial to pack the files into a datapackage
@@ -51,7 +51,7 @@ and is crucial if the data imported by one of the Importers depends on data from
 Another common use case is to import the results of a data processing Tool to an output Data Store.
 The Tool's specification has to have **Output files** specified so Importer knows what files to expect.
 
-.. image:: img/tool_importer_data_store.png
+.. image:: img/import_export/tool_importer_data_store.png
    :align: center
 
 Again, if the Tool produces multiple CSV files, using a datapackage might a good option.
@@ -65,7 +65,7 @@ In this case there is no need set the target Data Store to be purged before writ
 Properties Dock
 ~~~~~~~~~~~~~~~
 
-.. image:: img/importer_properties.png
+.. image:: img/import_export/importer_properties.png
    :align: center
 
 At the top of the **Properties** dock (or tab), there is a combo box and the |wrench| button
@@ -113,7 +113,7 @@ file formats or other data sources is presented.
 If the Importer is connected to some data, it may have already selected
 the proper connector and is only waiting for confirmation
 
-.. image:: img/importer_connector_type.png
+.. image:: img/import_export/importer_connector_type.png
    :align: center
 
 When creating an Importer specification, it is usually helpful to have the data already connected to the Importer in
@@ -136,7 +136,7 @@ The selection is done from the table-specific mapping list in the right side of 
 Underneath the list, the to be imported item types can be specified and other options set for the selected mapping.
 Below that you can select the specific places in the source data where the entity names, values etc. will be taken from.
 
-.. image:: img/import_editor_window.png
+.. image:: img/import_export/import_editor_window.png
    :align: center
 
 All tables available in the source selected in **Input file/URL** are listed in the leftmost pane.
@@ -156,7 +156,7 @@ The order can be changed by dragging and dropping the table names.
 
 The image below shows different font styles used in the table:
 
-.. image:: img/import_editor_source_tables.png
+.. image:: img/import_export/import_editor_source_tables.png
    :align: center
 
 The tables that exist in the input source, such as the 'Widgets' table above, are shown with normal text in the list.
@@ -210,7 +210,7 @@ in the format ``xU`` where x is an integer and U is either ``Y`` (for year), ``M
 Integer sequence datetimes allow converting integers into datetimes.  In this case the user has to specify the
 time step and time of the first integer. 
 
-.. image:: img/import_editor_column_data_type_menu.png
+.. image:: img/import_export/import_editor_column_data_type_menu.png
    :align: center
 
 Under **Mappings** you can manage mappings by adding new ones, removing or duplicating existing ones
@@ -297,7 +297,7 @@ It might be helpful to fill in the *Source type* and *Source ref.* using the pre
 Right clicking on the table cells shows a popup menu that lets one to configure where the selected row/column/header
 is mapped to. It can also be used to simultaneously map all headers to one target.
 
-.. image:: img/import_editor_preview_table_mapping_menu.png
+.. image:: img/import_export/import_editor_preview_table_mapping_menu.png
    :align: center
 
 .. _anonymous mode:
@@ -310,7 +310,7 @@ This might be useful when creating or modifying a generalized specification.
 Anonymous mode can be entered when opening the specification of an Importer without incoming files or when
 opening the spec editor from Toolbox **Main Toolbar**.
 
-.. image:: img/importer_spec_editor_anonymous_mode.png
+.. image:: img/import_export/importer_spec_editor_anonymous_mode.png
    :align: center
 
 In anonymous mode new tables can be created by double clicking *<rename this to add table>*
@@ -345,7 +345,7 @@ Properties Dock
 Exporter's **Properties** dock controls project item specific settings
 that are not part of the item's specification.
 
-.. image:: img/exporter_properties.png
+.. image:: img/import_export/exporter_properties.png
    :align: center
 
 Specification used by the active Exporter item can be selected from the *Specification* combobox.
@@ -387,7 +387,7 @@ is otherwise the same but has no name and is missing the database url under *Pre
 controls*. This is handy if you want to create a new Exporter specification using an
 existing template instead of always starting form the beginning.
 
-.. image:: img/exporter_specification_editor.png
+.. image:: img/import_export/exporter_specification_editor.png
    :align: center
 
 The only requirement for a specification is a name.
@@ -402,7 +402,7 @@ The checkbox in front of mapping's name shows if the mapping is currently enable
 Only enabled mappings are exported when the Exporter is executed.
 Use the *Toggle enabled* button to toggle the enabled state of all mappings at once.
 
-.. image:: img/exporter_mappings_dock.png
+.. image:: img/import_export/exporter_mappings_dock.png
    :align: center
 
 The tables defined by the mappings are written in the order shown on the mapping list's *Write order* column.
@@ -411,7 +411,7 @@ or when multiple mappings output to a single table.
 Mappings can be sorted by their write order by clicking the header of the *Write order* column.
 The *Write earlier* and *Write later* buttons move the currently selected mapping up and down the list.
 
-.. image:: img/exporter_preview_docks.png
+.. image:: img/import_export/exporter_preview_docks.png
    :align: center
 
 A preview of what will be written to the output is available in the preview dock widgets.
@@ -474,7 +474,7 @@ Currently available item types are:
 The rest of the options besides *Group function* are item type specific
 and may not be available for all selections.
 
-.. image:: img/exporter_mapping_options_dock.png
+.. image:: img/import_export/exporter_mapping_options_dock.png
    :align: center
 
 Checking the *Always export header* checkbox outputs a table that has fixed headers even if the table is
@@ -495,7 +495,7 @@ into the cells.
 Mapping Specification
 ---------------------
 
-.. image:: img/exporter_mapping_specification_dock.png
+.. image:: img/import_export/exporter_mapping_specification_dock.png
    :align: center
 
 *Mapping specification* contains a table which defines the structure of the mapping's output tables.
@@ -573,7 +573,7 @@ button. A small new window opens with a few settings to set up the output databa
 are supported, even though mssql, postgresql and oracle are also listed as options for the dialect. Once a URL is set
 it can be removed by pressing the **Clear URL** button on the **Properties** tab.
 
-.. image:: img/select_url_for_remote_db_export.png
+.. image:: img/import_export/select_url_for_remote_db_export.png
    :align: center
 
 The SQL backend writes the tables to the target database in a relatively straightforward way:
@@ -592,7 +592,7 @@ GAMS GDX Export
 .. note::
    You need to have GAMS installed to use this functionality.
    However, you do not need to own a GAMS license as the demo version works just as well.
-   See :ref:`Setting up Consoles and External Tools` for more information.
+   See :ref:`configuring tool execution` for more information.
 
 The gdx backend turns the output tables to GAMS sets, parameters and scalars following the rules below:
 

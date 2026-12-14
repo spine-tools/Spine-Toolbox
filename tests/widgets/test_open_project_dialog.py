@@ -12,14 +12,14 @@
 
 """Unit tests for the ``open_project_dialog`` module."""
 
-import os
 import json
+import os
 from unittest import mock
-from PySide6.QtCore import QPoint, QDir, QModelIndex, Qt
-from PySide6.QtWidgets import QDialog
+from PySide6.QtCore import QDir, QModelIndex, QPoint, Qt
 from PySide6.QtGui import QValidator
-from spinetoolbox.widgets.open_project_dialog import OpenProjectDialog, CustomQFileSystemModel, DirValidator
+from PySide6.QtWidgets import QDialog
 from spinetoolbox.config import LATEST_PROJECT_VERSION
+from spinetoolbox.widgets.open_project_dialog import CustomQFileSystemModel, DirValidator, OpenProjectDialog
 
 
 class TestOpenProjectDialog:

@@ -12,6 +12,7 @@
 
 """Custom QTableView classes that support copy-paste and the like."""
 
+from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 import csv
 import ctypes
@@ -870,9 +871,15 @@ def _could_be_time_stamp(s):
 
 
 @contextmanager
-def system_lc_numeric():
+def system_lc_numeric() -> Iterator[None]:
+    """Temporarily switches LC_NUMERIC to the system's setting, if that locale is available."""
     toolbox_lc_numeric = locale.getlocale(locale.LC_NUMERIC)
-    locale.setlocale(locale.LC_NUMERIC, "")
+    try:
+        locale.setlocale(locale.LC_NUMERIC, "")
+    except locale.Error:
+        # The locale named by the environment may not be installed on the system.
+        yield None
+        return
     try:
         yield None
     finally:

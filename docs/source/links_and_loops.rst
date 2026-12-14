@@ -35,7 +35,7 @@ Data Store as Source
 Below is an example of what the **Properties** dock widget might look like when a link originating from a Data Store
 is selected:
 
-.. image:: img/DB_Tool_link_properties.png
+.. image:: img/links_and_loops/DB_Tool_link_properties.png
    :align: center
 
 **DB resource filters** is divided into **Scenario filters** and **Alternative filters**.
@@ -59,7 +59,7 @@ Data Store as Destination
 In the image below, the selected link ends in a Data Store **Output**. Because of this,
 the available selections in **Properties** differ from the previous image.
 
-.. image:: img/Tool_DB_link_properties.png
+.. image:: img/links_and_loops/Tool_DB_link_properties.png
    :align: center
 
 Now the link has no filters, but the write index and other various database related options become available.
@@ -74,7 +74,7 @@ Below is an example of how write indices should be set up in case
 where some structural data must be imported to Model Data
 before prices can be imported:
 
-.. image:: img/write_order_example.png
+.. image:: img/links_and_loops/write_order_example.png
    :align: center
 
 **Purge before writing** option purges the target Data Store before write operations.
@@ -87,7 +87,7 @@ Click on **Settings...** to select which items to purge.
 Packing CSV files into datapackage
 ----------------------------------
 
-.. image:: img/datapackage_link.png
+.. image:: img/links_and_loops/datapackage_link.png
    :align: center
 
 When the source item may provide output files, the **Pack CSV files (as datapackage.json)** option becomes enabled.
@@ -113,7 +113,7 @@ What sets apart loops from ordinary links, is their ability to control the item 
 A loop condition can be an existing Tool specification or a Python script. A loop and its properties are
 showcased in the image below.
 
-.. image:: img/loop_properties.png
+.. image:: img/links_and_loops/loop_properties.png
    :align: center
 
 The default loop condition is a Python script that only has the line ``exit(1)`` in it. This causes the loop to act like
@@ -124,15 +124,15 @@ would then go like this:
 2. Tool (1) is executed.
 3. Loop condition runs, exits with exit code 1, Tool is not executed again.
 
-Here is a minimal example on how to control a loop:
+Here is a minimal example of how to control a loop:
 
-.. image:: img/loop_example_dag.png
+.. image:: img/links_and_loops/loop_example_dag.png
    :align: center
 
-The Tool in the image is set to execute in the source directory from the
-properties tab and has the following specification:
+The Tool in the image is configured to execute in the **source** directory from the **Tool Properties** tab. This
+example will not work in the default **work** directory mode. The Tool uses the following specification:
 
-.. image:: img/loop_tool_spec.png
+.. image:: img/links_and_loops/loop_tool_spec.png
    :align: center
 
 The loop has the following condition:
@@ -149,11 +149,24 @@ The loop has the following condition:
          exit(1)
    print(f"Going for round {num + 1}")
 
-and has the file ``input.txt`` set as a command line argument.
+.. note::
 
-When the Tool is executed, it will run a total of five times. Each time it writes a number, one bigger than the last,
-to the file ``input.txt``. After writing to the file, it passes the file name as a command line argument to the loop.
-The loop then reads all the lines in the text file and exits with code 0 if the number five is not in the file. Because
-the exit code is 0, the Tool fires up again. If the loop runs into the number five when it is reading the text file, it
-exits with code 1, meaning that it will no longer loop the execution. The print statements of the Tool are visible in
-**Python console** and the lines that the loop prints out can be found in the **Event log**.
+   The loop condition script is always executed using the Python interpreter that is running Spine Toolbox. This
+   means that loop conditions cannot use a different Python environment than the one used to launch Spine Toolbox.
+   Selecting a separate interpreter for loop conditions is currently not supported.
+
+The file ``input.txt`` is configured as a command line argument as shown below:
+
+.. image:: img/links_and_loops/minimal_example_loop_properties.png
+   :align: center
+   :width: 60%
+
+Before executing the Tool, create an empty ``input.txt`` file in the same folder as the main program file specified
+in the Tool Specification (this is the project directory by default).
+
+When the Tool is executed, it will run a total of five times. Each time it writes a number, one bigger than the
+last, to the file ``input.txt``. After writing to the file, it passes the file name as a command line argument to
+the loop. The loop then reads all the lines in the text file and exits with code 0 if the number five is not in
+the file. Because the exit code is 0, the Tool fires up again. When the loop encounters the number five, it exits
+with code 1, causing the loop to stop. The output printed by the Tool is visible in the **Python Console**, while the
+output printed by the loop can be found in the **Event Log**.

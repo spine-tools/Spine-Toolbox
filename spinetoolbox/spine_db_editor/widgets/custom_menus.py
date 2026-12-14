@@ -26,7 +26,7 @@ from ...fetch_parent import FlexibleFetchParent
 from ...helpers import DBMapPublicItems
 from ...mvcmodels.filter_checkbox_list_model import SimpleFilterCheckboxListModel
 from ...spine_db_manager import SpineDBManager
-from ...widgets.custom_menus import FilterMenuBase, CustomPopupMenu
+from ...widgets.custom_menus import CustomPopupMenu, FilterMenuBase
 from ..mvcmodels.compound_models import CompoundStackedModel
 from ..mvcmodels.lazy_filter_checkbox_list_model import LazyFilterCheckboxListModel
 from ..mvcmodels.utils import field_index

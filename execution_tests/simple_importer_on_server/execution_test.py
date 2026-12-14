@@ -15,13 +15,19 @@ class RunSimpleImporterOnServer(unittest.TestCase):
     _db_path = _root_path / ".spinetoolbox" / "items" / "ds1" / "DS1.sqlite"
     _zip_fname = PROJECT_ZIP_FILENAME + ".zip"
     _zip_fpath = _root_path.parent / _zip_fname
+    _port = 58003
 
     def setUp(self):
-        self.service = EngineServer("tcp", 50003, ServerSecurityModel.NONE, "")
+        try:
+            self.service = EngineServer("tcp", self._port, ServerSecurityModel.NONE, "")
+        except Exception as e:
+            # If this happens frequently, we should change the port number or assign the port number dynamically.
+            # If done dynamically, the client .cfg files must be written by the test
+            self.fail(f"EngineServer startup failed: {type(e).__name__}: {e}")
         self.context = zmq.Context()
         self.socket = self.context.socket(zmq.DEALER)
         self.socket.identity = "Worker1".encode("ascii")
-        self.socket.connect("tcp://localhost:50003")
+        self.socket.connect(f"tcp://localhost:{self._port}")
         self.pull_socket = self.context.socket(zmq.PULL)
         self.poller = zmq.Poller()
         self.poller.register(self.socket, zmq.POLLIN)
@@ -31,8 +37,10 @@ class RunSimpleImporterOnServer(unittest.TestCase):
     def tearDown(self):
         self.service.close()
         if not self.socket.closed:
+            self.socket.setsockopt(zmq.LINGER, 0)
             self.socket.close()
         if not self.pull_socket.closed:
+            self.pull_socket.setsockopt(zmq.LINGER, 0)
             self.pull_socket.close()
         if not self.context.closed:
             self.context.term()
@@ -62,9 +70,16 @@ class RunSimpleImporterOnServer(unittest.TestCase):
                 "--execute-remotely",
                 "server.cfg",
                 str(self._root_path),
-            )
+            ),
+            timeout=60,
+            capture_output=True,
+            text=True,
         )
-        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(
+            completed.returncode,
+            0,
+            msg=f"\nSTDOUT:\n{completed.stdout}\n\nSTDERR:\n{completed.stderr}",
+        )
         # Check that entities are now in DB
         with DatabaseMapping(self._db_url) as db_map:
             entities = db_map.get_items("entity")
