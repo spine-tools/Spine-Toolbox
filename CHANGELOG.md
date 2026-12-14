@@ -25,6 +25,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
 
 ### Fixed
 
+- Copying and pasting in tables no longer fails silently when the system locale
+  (e.g. `LC_NUMERIC`) names a locale that is not installed.
+
 ### Security
 
 ## [0.10.11]
