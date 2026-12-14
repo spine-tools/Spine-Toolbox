@@ -1721,6 +1721,53 @@ def plain_to_tool_tip(text: str | None) -> str | None:
     return plain_to_rich(text) if text else None
 
 
+_MARKDOWN_CODE_SPAN = re.compile(r"`([^`]+)`")
+# Bold text may contain code spans but no unmatched backticks.
+_MARKDOWN_INLINE = re.compile(r"`(?P<code>[^`]+)`|\*\*(?P<bold>(?=\S)(?:`[^`]+`|[^`])+?(?<=\S))\*\*")
+
+
+def _markdown_code_to_rich(match: re.Match) -> str:
+    return f"<code>{match.group(1)}</code>"
+
+
+def _markdown_inline_to_rich(match: re.Match) -> str:
+    if match.group("code") is not None:
+        return f"<code>{match.group('code')}</code>"
+    return "<b>" + _MARKDOWN_CODE_SPAN.sub(_markdown_code_to_rich, match.group("bold")) + "</b>"
+
+
+def _markdown_line_to_rich(line: str) -> str:
+    """Escapes a line and converts its code spans and bold text."""
+    return _MARKDOWN_INLINE.sub(_markdown_inline_to_rich, html.escape(line, quote=False))
+
+
+def markdown_to_rich(text: str) -> str:
+    """Turns plain text with a small Markdown subset into rich text.
+
+    Supported are `code`, **bold**, lists of lines starting with "- " and blank lines between paragraphs.
+    Other line breaks are kept; markup characters are escaped and unmatched markers stay as they are.
+    """
+    blocks = []
+    for is_blank, lines in itertools.groupby(text.splitlines(), key=lambda line: not line.strip()):
+        if is_blank:
+            continue
+        for is_list, run in itertools.groupby(lines, key=lambda line: line.startswith("- ")):
+            if is_list:
+                blocks.append(
+                    "<ul>" + "".join(f"<li>{_markdown_line_to_rich(line[2:])}</li>" for line in run) + "</ul>"
+                )
+            else:
+                blocks.append("<br>".join(_markdown_line_to_rich(line) for line in run))
+    if len(blocks) == 1 and not blocks[0].startswith("<ul>"):
+        return wrap_rich_text(blocks[0])
+    return wrap_rich_text("".join(block if block.startswith("<ul>") else f"<p>{block}</p>" for block in blocks))
+
+
+def description_to_tool_tip(description: str | None) -> str | None:
+    """Turns a description into a rich text tool tip and empty strings/Nones to None."""
+    return markdown_to_rich(description) if description else None
+
+
 _SPLIT_PATTERN = re.compile(r"(\d+)")
 
 

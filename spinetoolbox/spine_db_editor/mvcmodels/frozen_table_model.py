@@ -18,7 +18,7 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, Qt, Signal
 from spinedb_api import DatabaseMapping
 from spinedb_api.temp_id import TempId
 from ...exceptions import DatabaseMappingClosed
-from ...helpers import plain_to_tool_tip, rows_to_row_count_tuples
+from ...helpers import description_to_tool_tip, plain_to_tool_tip, rows_to_row_count_tuples
 from ...spine_db_manager import SpineDBManager
 from .colors import selected_color
 
@@ -343,24 +343,23 @@ class FrozenTableModel(QAbstractTableModel):
         value = self._data[row][column]
         header = self._data[0][column]
         if header == "index":
-            tool_tip = str(value[1])
-        elif header == "database":
-            tool_tip = self.db_mngr.name_registry.display_name(value.sa_url)
+            return plain_to_tool_tip(str(value[1]))
+        if header == "database":
+            return plain_to_tool_tip(self.db_mngr.name_registry.display_name(value.sa_url))
+        db_map, id_ = value
+        if id_ is None:
+            return None
+        if header == "parameter":
+            table_name = "parameter_definition"
+        elif header == "alternative":
+            table_name = "alternative"
+        elif header == "entity":
+            table_name = "entity"
         else:
-            db_map, id_ = value
-            if id_ is None:
-                return None
-            if header == "parameter":
-                table_name = "parameter_definition"
-            elif header == "alternative":
-                table_name = "alternative"
-            elif header == "entity":
-                table_name = "entity"
-            else:
-                raise RuntimeError(f"Logic error: unknown header '{header}'")
-            with self.db_mngr.get_lock(db_map):
-                tool_tip = db_map.mapped_table(table_name)[id_]["description"]
-        return plain_to_tool_tip(tool_tip)
+            raise RuntimeError(f"Logic error: unknown header '{header}'")
+        with self.db_mngr.get_lock(db_map):
+            description = db_map.mapped_table(table_name)[id_]["description"]
+        return description_to_tool_tip(description)
 
     def _name_from_data(self, value: CellValue, header: str) -> str | None:
         """Resolves item name.

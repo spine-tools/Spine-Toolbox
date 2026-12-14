@@ -31,6 +31,7 @@ from spinetoolbox.helpers import (
     clear_recent_projects,
     copy_files,
     create_dir,
+    description_to_tool_tip,
     dir_is_valid,
     disconnect,
     display_byte_size,
@@ -46,6 +47,7 @@ from spinetoolbox.helpers import (
     list_to_rich_text,
     make_icon_id,
     make_icon_toolbar_ss,
+    markdown_to_rich,
     merge_dicts,
     normcase_database_url_path,
     order_key,
@@ -531,6 +533,74 @@ class TestPlainToToolTip:
 
     def test_multi_line_description(self):
         assert plain_to_tool_tip("Capacity [MW].\n- must be >= 0") == "<qt>Capacity [MW].<br>- must be &gt;= 0</qt>"
+
+
+class TestMarkdownToRich:
+    def test_plain_text_converts_like_plain_to_rich(self):
+        for text in ("", "Single line.", "First line\nsecond line", "x < 5 & y > 2", "Windows\r\nline breaks"):
+            assert markdown_to_rich(text) == plain_to_rich(text)
+
+    def test_code_span(self):
+        assert markdown_to_rich("Uses `unit_size_flow`.") == "<qt>Uses <code>unit_size_flow</code>.</qt>"
+
+    def test_no_markup_inside_code_span(self):
+        assert markdown_to_rich("`**not bold**`") == "<qt><code>**not bold**</code></qt>"
+
+    def test_bold(self):
+        assert markdown_to_rich("Is **constant** or **not**.") == "<qt>Is <b>constant</b> or <b>not</b>.</qt>"
+
+    def test_bold_may_contain_code_span(self):
+        assert markdown_to_rich("**Set `x` first**") == "<qt><b>Set <code>x</code> first</b></qt>"
+
+    def test_list(self):
+        assert markdown_to_rich("- first\n- second") == "<qt><ul><li>first</li><li>second</li></ul></qt>"
+
+    def test_text_before_and_after_list(self):
+        assert (
+            markdown_to_rich("Options:\n- first\n- second\nMore text.")
+            == "<qt><p>Options:</p><ul><li>first</li><li>second</li></ul><p>More text.</p></qt>"
+        )
+
+    def test_blank_lines_separate_paragraphs(self):
+        assert markdown_to_rich("First\nparagraph.\n\n\nSecond.") == "<qt><p>First<br>paragraph.</p><p>Second.</p></qt>"
+        assert markdown_to_rich("Paragraph.\n  \nAnother.") == "<qt><p>Paragraph.</p><p>Another.</p></qt>"
+
+    def test_unmatched_markers_stay_literal(self):
+        assert markdown_to_rich("A ` and ** stay.") == "<qt>A ` and ** stay.</qt>"
+        assert markdown_to_rich("**bold** and `code") == "<qt><b>bold</b> and `code</qt>"
+        assert markdown_to_rich("** spaced **") == "<qt>** spaced **</qt>"
+        assert markdown_to_rich("x ** 2 * y") == "<qt>x ** 2 * y</qt>"
+
+    def test_only_dash_space_starts_list_item(self):
+        assert markdown_to_rich("-5 MW\n -indented\n-") == "<qt>-5 MW<br> -indented<br>-</qt>"
+
+    def test_underscores_and_single_asterisks_are_not_emphasis(self):
+        assert markdown_to_rich("unit_size_flow _x_ __y__ *z*") == "<qt>unit_size_flow _x_ __y__ *z*</qt>"
+
+    def test_markup_characters_are_escaped(self):
+        assert (
+            markdown_to_rich("`<b>` & **a > b**\n- c < d")
+            == "<qt><p><code>&lt;b&gt;</code> &amp; <b>a &gt; b</b></p><ul><li>c &lt; d</li></ul></qt>"
+        )
+
+    def test_flextool_style_description(self):
+        description = (
+            "[MW] Flow capacity of one storage unit.\n"
+            "- Works only if `number_of_existing_storages` is **constant**.\n"
+            "- Constant, period or time."
+        )
+        assert markdown_to_rich(description) == (
+            "<qt><p>[MW] Flow capacity of one storage unit.</p>"
+            "<ul><li>Works only if <code>number_of_existing_storages</code> is <b>constant</b>.</li>"
+            "<li>Constant, period or time.</li></ul></qt>"
+        )
+
+
+class TestDescriptionToToolTip:
+    def test_makes_tool_tips(self):
+        assert description_to_tool_tip(None) is None
+        assert description_to_tool_tip("") is None
+        assert description_to_tool_tip("Is **bold**.") == "<qt>Is <b>bold</b>.</qt>"
 
 
 class TestAddKeyboardShortcutToToolTip(TestCaseWithQApplication):

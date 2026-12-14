@@ -24,7 +24,7 @@ from spinedb_api.db_mapping_base import PublicItem
 from spinedb_api.helpers import AsteriskType, ItemType
 from spinedb_api.parameter_value import split_value_and_type
 from spinedb_api.temp_id import TempId
-from spinetoolbox.helpers import DB_ITEM_SEPARATOR, order_key, order_key_from_names, plain_to_rich
+from spinetoolbox.helpers import DB_ITEM_SEPARATOR, markdown_to_rich, order_key, order_key_from_names
 from ...exceptions import DatabaseMappingClosed
 from ...mvcmodels.minimal_table_model import MinimalTableModel
 from ...mvcmodels.shared import (
@@ -277,7 +277,7 @@ class SingleModelBase(HalfSortedTableModel):
             if role == Qt.ItemDataRole.ToolTipRole:
                 ref_item = self._get_ref(item, field)
                 if ref_item is not None and (description := ref_item.get("description")):
-                    return plain_to_rich(description)
+                    return markdown_to_rich(description)
             data = item.get(field)
             if index.column() in self.group_columns and role != Qt.ItemDataRole.EditRole:
                 data = DB_ITEM_SEPARATOR.join(data) if data else None

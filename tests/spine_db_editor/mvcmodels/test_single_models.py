@@ -149,12 +149,12 @@ class TestSingleParameterValueModel:
         tooltip = model.index(0, column).data(Qt.ItemDataRole.ToolTipRole)
         assert tooltip == "<qt>The description of my parameter.</qt>"
 
-    def test_parameter_name_column_tooltip_keeps_description_line_breaks(
+    def test_parameter_name_column_tooltip_renders_description_markdown(
         self, single_parameter_value_model, db_map, gadget
     ):
         with db_map:
             my_parameter = db_map.add_parameter_definition(
-                entity_class_id=gadget["id"], name="my_parameter", description="Size of x.\n- x < 5\n- x & y"
+                entity_class_id=gadget["id"], name="my_parameter", description="Size of `x`.\n- x < 5\n- **x & y**"
             )
             my_object = db_map.add_entity(class_id=gadget["id"], name="my_object")
             parameter_value = db_map.add_parameter_value(
@@ -168,7 +168,7 @@ class TestSingleParameterValueModel:
         model.add_rows([parameter_value["id"]])
         column = field_index("parameter_definition_name", PARAMETER_VALUE_FIELD_MAP)
         tooltip = model.index(0, column).data(Qt.ItemDataRole.ToolTipRole)
-        assert tooltip == "<qt>Size of x.<br>- x &lt; 5<br>- x &amp; y</qt>"
+        assert tooltip == "<qt><p>Size of <code>x</code>.</p><ul><li>x &lt; 5</li><li><b>x &amp; y</b></li></ul></qt>"
 
     def test_parameter_name_column_tooltip_falls_back_to_name_without_description(
         self, single_parameter_value_model, db_map, gadget

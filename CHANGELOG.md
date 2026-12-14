@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+- Description tool tips in the Spine database editor (e.g. parameter definition, entity class, entity
+  and alternative descriptions) render a small Markdown subset: `` `name` `` as code, `**text**` as
+  bold, lines starting with `- ` as a bulleted list and a blank line as a paragraph break.
+  Anything else, including unmatched markers and underscores, is shown as written.
+
 ### Changed
 
 ### Deprecated

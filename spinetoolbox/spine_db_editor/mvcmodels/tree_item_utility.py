@@ -17,7 +17,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QFont, QGuiApplication, QIcon
 from spinedb_api.temp_id import TempId
 from spinetoolbox.fetch_parent import FlexibleFetchParent
-from spinetoolbox.helpers import CharIconEngine, DBMapPublicItems, bisect_chunks, plain_to_tool_tip
+from spinetoolbox.helpers import CharIconEngine, DBMapPublicItems, bisect_chunks, description_to_tool_tip
 from spinetoolbox.mvcmodels.minimal_tree_model import FilterableChildrenMixin, MinimalTreeModel, TreeItem
 from spinetoolbox.mvcmodels.shared import DB_MAP_ROLE, ITEM_ID_ROLE
 
@@ -370,7 +370,7 @@ class LeafItem(StandardTreeItem):
 
     def tool_tip(self, column):
         if column != 0 and (header_data := self.header_data(column)) == "description":
-            return plain_to_tool_tip(self.item_data.get(header_data))
+            return description_to_tool_tip(self.item_data.get(header_data))
         return super().tool_tip(column)
 
     def header_data(self, column):
