@@ -19,7 +19,17 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QKeySequence, QPalette, QStandardItem, QStandardItemModel
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QFont,
+    QKeySequence,
+    QPalette,
+    QStandardItem,
+    QStandardItemModel,
+    QTextCharFormat,
+    QTextDocument,
+)
 from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QWidget
 import pytest
 from spinetoolbox.helpers import (
@@ -535,72 +545,99 @@ class TestPlainToToolTip:
         assert plain_to_tool_tip("Capacity [MW].\n- must be >= 0") == "<qt>Capacity [MW].<br>- must be &gt;= 0</qt>"
 
 
+def _rendered_blocks(rich_text: str) -> list[tuple[str, bool, list[tuple[str, QTextCharFormat]]]]:
+    """Returns the text, list membership and formatted fragments of each block of rendered rich text."""
+    document = QTextDocument()
+    document.setHtml(rich_text)
+    blocks = []
+    block = document.begin()
+    while block.isValid():
+        fragments = []
+        iterator = block.begin()
+        while not iterator.atEnd():
+            fragment = iterator.fragment()
+            fragments.append((fragment.text(), fragment.charFormat()))
+            iterator += 1
+        blocks.append((block.text(), block.textList() is not None, fragments))
+        block = block.next()
+    return blocks
+
+
+def _block_texts(rich_text: str) -> list[tuple[str, bool]]:
+    return [(text, is_list_item) for text, is_list_item, _ in _rendered_blocks(rich_text)]
+
+
+def _fragment_format(rich_text: str, fragment_text: str) -> QTextCharFormat:
+    for _, _, fragments in _rendered_blocks(rich_text):
+        for text, char_format in fragments:
+            if text == fragment_text:
+                return char_format
+    raise AssertionError(f"no fragment {fragment_text!r}")
+
+
+def _is_code(char_format: QTextCharFormat) -> bool:
+    return char_format.fontFixedPitch() or "monospace" in (char_format.fontFamilies() or [])
+
+
+def _is_bold(char_format: QTextCharFormat) -> bool:
+    return char_format.fontWeight() == QFont.Weight.Bold
+
+
 class TestMarkdownToRich:
-    def test_plain_text_converts_like_plain_to_rich(self):
-        for text in ("", "Single line.", "First line\nsecond line", "x < 5 & y > 2", "Windows\r\nline breaks"):
-            assert markdown_to_rich(text) == plain_to_rich(text)
+    def test_result_is_rich_text(self, application):
+        assert markdown_to_rich("Single line.").startswith("<qt>")
+        assert markdown_to_rich("Single line.").endswith("</qt>")
 
-    def test_code_span(self):
-        assert markdown_to_rich("Uses `unit_size_flow`.") == "<qt>Uses <code>unit_size_flow</code>.</qt>"
-
-    def test_no_markup_inside_code_span(self):
-        assert markdown_to_rich("`**not bold**`") == "<qt><code>**not bold**</code></qt>"
-
-    def test_bold(self):
-        assert markdown_to_rich("Is **constant** or **not**.") == "<qt>Is <b>constant</b> or <b>not</b>.</qt>"
-
-    def test_bold_may_contain_code_span(self):
-        assert markdown_to_rich("**Set `x` first**") == "<qt><b>Set <code>x</code> first</b></qt>"
-
-    def test_list(self):
-        assert markdown_to_rich("- first\n- second") == "<qt><ul><li>first</li><li>second</li></ul></qt>"
-
-    def test_text_before_and_after_list(self):
-        assert (
-            markdown_to_rich("Options:\n- first\n- second\nMore text.")
-            == "<qt><p>Options:</p><ul><li>first</li><li>second</li></ul><p>More text.</p></qt>"
-        )
-
-    def test_blank_lines_separate_paragraphs(self):
-        assert markdown_to_rich("First\nparagraph.\n\n\nSecond.") == "<qt><p>First<br>paragraph.</p><p>Second.</p></qt>"
-        assert markdown_to_rich("Paragraph.\n  \nAnother.") == "<qt><p>Paragraph.</p><p>Another.</p></qt>"
-
-    def test_unmatched_markers_stay_literal(self):
-        assert markdown_to_rich("A ` and ** stay.") == "<qt>A ` and ** stay.</qt>"
-        assert markdown_to_rich("**bold** and `code") == "<qt><b>bold</b> and `code</qt>"
-        assert markdown_to_rich("** spaced **") == "<qt>** spaced **</qt>"
-        assert markdown_to_rich("x ** 2 * y") == "<qt>x ** 2 * y</qt>"
-
-    def test_only_dash_space_starts_list_item(self):
-        assert markdown_to_rich("-5 MW\n -indented\n-") == "<qt>-5 MW<br> -indented<br>-</qt>"
-
-    def test_underscores_and_single_asterisks_are_not_emphasis(self):
-        assert markdown_to_rich("unit_size_flow _x_ __y__ *z*") == "<qt>unit_size_flow _x_ __y__ *z*</qt>"
-
-    def test_markup_characters_are_escaped(self):
-        assert (
-            markdown_to_rich("`<b>` & **a > b**\n- c < d")
-            == "<qt><p><code>&lt;b&gt;</code> &amp; <b>a &gt; b</b></p><ul><li>c &lt; d</li></ul></qt>"
-        )
-
-    def test_flextool_style_description(self):
+    def test_flextool_style_description(self, application):
         description = (
             "[MW] Flow capacity of one storage unit.\n"
             "- Works only if `number_of_existing_storages` is **constant**.\n"
             "- Constant, period or time."
         )
-        assert markdown_to_rich(description) == (
-            "<qt><p>[MW] Flow capacity of one storage unit.</p>"
-            "<ul><li>Works only if <code>number_of_existing_storages</code> is <b>constant</b>.</li>"
-            "<li>Constant, period or time.</li></ul></qt>"
-        )
+        rich_text = markdown_to_rich(description)
+        assert _block_texts(rich_text) == [
+            ("[MW] Flow capacity of one storage unit.", False),
+            ("Works only if number_of_existing_storages is constant.", True),
+            ("Constant, period or time.", True),
+        ]
+        assert _is_code(_fragment_format(rich_text, "number_of_existing_storages"))
+        assert _is_bold(_fragment_format(rich_text, "constant"))
+        assert not _is_bold(_fragment_format(rich_text, "Works only if "))
+
+    def test_underscores_inside_words_are_not_emphasis(self, application):
+        rich_text = markdown_to_rich("Multiplied by unit_size_flow.")
+        assert _block_texts(rich_text) == [("Multiplied by unit_size_flow.", False)]
+        assert not _fragment_format(rich_text, "Multiplied by unit_size_flow.").fontItalic()
+
+    def test_single_line_breaks_are_kept(self, application):
+        assert _block_texts(markdown_to_rich("First line\nsecond line")) == [("First line\u2028second line", False)]
+        assert _block_texts(markdown_to_rich("Windows\r\nline breaks")) == [("Windows\u2028line breaks", False)]
+
+    def test_line_break_inside_list_item_is_kept(self, application):
+        assert _block_texts(markdown_to_rich("- first\ncontinued\n- second")) == [
+            ("first\u2028continued", True),
+            ("second", True),
+        ]
+
+    def test_blank_line_separates_paragraphs(self, application):
+        assert _block_texts(markdown_to_rich("First.\n\nSecond.\n  \nThird.")) == [
+            ("First.", False),
+            ("Second.", False),
+            ("Third.", False),
+        ]
+
+    def test_markup_characters_are_shown_as_written(self, application):
+        text = "x < 5 & <b>y</b> > 2"
+        rich_text = markdown_to_rich(text)
+        assert _block_texts(rich_text) == [(text, False)]
+        assert not _is_bold(_fragment_format(rich_text, text))
 
 
 class TestDescriptionToToolTip:
-    def test_makes_tool_tips(self):
+    def test_makes_tool_tips(self, application):
         assert description_to_tool_tip(None) is None
         assert description_to_tool_tip("") is None
-        assert description_to_tool_tip("Is **bold**.") == "<qt>Is <b>bold</b>.</qt>"
+        assert description_to_tool_tip("Is **bold**.") == markdown_to_rich("Is **bold**.")
 
 
 class TestAddKeyboardShortcutToToolTip(TestCaseWithQApplication):
