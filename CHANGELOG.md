@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
   and alternative descriptions) render Markdown with Qt's CommonMark support, e.g. `` `name` `` as code,
   `**text**` as bold and lines starting with `- ` as a bulleted list. Single line breaks are kept and
   HTML in a description is shown as written.
+- Help menu now contains a link to SpineOpt documentation.
 
 ### Changed
 
