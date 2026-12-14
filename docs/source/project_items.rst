@@ -55,9 +55,9 @@ window. Project item properties are saved into the project save file (``project.
 found in ``<proj_dir>/.spinetoolbox/`` directory, where ``<proj_dir>`` is your current project
 directory.
 
-In addition, each project item has its own directory in the ``<proj_dir>/.spinetoolbox/items/``
-directory. You can quickly open the project item directory in a file explorer by clicking the
-|folder-open| button located in the upper right corner of each **Properties** form.
+In addition, each project item has its own data directory in ``<proj_dir>/.spinetoolbox/items/``.
+You can quickly open the project item directory in a file explorer by clicking the |folder-open|
+button located in the upper right corner of each **Properties** form.
 
 Project Item Descriptions
 -------------------------
@@ -66,59 +66,50 @@ The following items are currently available:
 Data Connection |data_connection|
 =================================
 
-A Data connection item provides access to data.
-The item has two categories of data: **references** connect to
-files or directories anywhere on the file system and to remote (non-Spine) databases while
+A Data connection item provides access to data. The item has two categories of data: **references**
+connect to files or directories anywhere on the file system and to remote (non-Spine) databases while
 **data** files reside in the item's own data directory.
 
 Data Store |data_store|
 =======================
 
-A Data store item represents a connection to a (Spine) database.
-Currently, the item supports sqlite and mysql dialects.
-The database can be accessed and modified in :ref:`Spine db editor <Spine db editor>`
-available by double-clicking a Data store on the Design view,
-from the item's properties,
-or from a right-click context menu.
+A Data store item represents a connection to a (Spine) database. Currently, the item supports sqlite
+and mysql dialects. The database can be accessed and modified in :ref:`Spine db editor <Spine db editor>`
+available by double-clicking a Data store on the Design view, from the item's properties, or from a
+right-click context menu.
 
 Data Transformer |data_transformer|
 ===================================
 
-Data transformers set up database manipulators for successor
-items in a DAG. They do not transform data themselves;
-rather, Spine Database API does the transformations configured
-by Data transformers when the database is accessed.
-Currently supported transformations include entity class and
-parameter renaming as well as value transformations.
+Data transformers set up database manipulators for successor items in a DAG. They do not transform
+data themselves; rather, Spine Database API does the transformations configured by Data transformers
+when the database is accessed. Currently supported transformations include entity class and parameter
+renaming as well as value transformations.
 
 Exporter |exporter|
 ===================
 
-Exporter outputs database data into tabulated file formats
-that can be consumed by Tool or be used by external software
-for analysis. See :ref:`Importing and exporting data` for more information.
+Exporter outputs database data into tabulated file formats that can be consumed by Tool or be used by
+external software for analysis. See :ref:`Importing and exporting data` for more information.
 
 Importer |importer|
 ===================
 
-This item provides the user a chance to define a mapping from
-tabulated data such as comma separated values or Excel to the Spine
-data model. See :ref:`Importing and exporting data` for more information.
+This item provides the user a chance to define a mapping from tabulated data such as comma separated
+values or Excel to the Spine data model. See :ref:`Importing and exporting data` for more information.
 
 Merger |merger|
 ===============
 
-A Merger item transfers data between Data Stores.
-When connected to a single source database,
-it simply copies data from the source to all output Data Stores.
-Data from more than one source gets merged to outputs.
+A Merger item transfers data between Data Stores. When connected to a single source database, it simply
+copies data from the source to all output Data Stores. Data from more than one source gets merged to outputs.
 
 Tool |tool|
 ===========
 
-Tool is the heart of a DAG. It is usually the actual model to be executed in Spine Toolbox
-but can be an arbitrary script, executable or system command as well.
-A Tool is specified by its :ref:`specification <Tool specification editor>`.
+Tool is the heart of a DAG. It is usually the actual model to be executed in Spine Toolbox but can be
+an arbitrary script, executable or system command as well. A Tool is specified by its
+:ref:`specification <Tool specification editor>`.
 
 View |view|
 ===========

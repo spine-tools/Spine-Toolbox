@@ -17,7 +17,7 @@ import unittest
 from unittest import mock
 from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionModel, QModelIndex, Qt
 from PySide6.QtWidgets import QApplication
-from spinetoolbox.widgets.custom_qtableview import CopyPasteTableView
+from spinetoolbox.widgets.custom_qtableview import CopyPasteTableView, system_lc_numeric
 from tests.mock_helpers import TestCaseWithQApplication, assert_table_model_data, mock_clipboard_patch
 
 
@@ -203,6 +203,21 @@ class TestCopyPasteTableView(TestCaseWithQApplication):
         with mock_clipboard_patch("\n3.14", "spinetoolbox.widgets.custom_qtableview.QApplication.clipboard"):
             self.assertFalse(view.paste())
         assert_table_model_data(model, [["a", "b", "1.1"], ["c", "d", "2.2"], ["e", "f", "3.3"]], self)
+
+
+def test_system_lc_numeric_tolerates_missing_system_locale(monkeypatch) -> None:
+    setlocale = locale.setlocale
+
+    def fail_on_system_locale(category, name=None):
+        if name == "":
+            raise locale.Error("unsupported locale setting")
+        return setlocale(category, name)
+
+    monkeypatch.setattr(locale, "setlocale", fail_on_system_locale)
+    lc_numeric = locale.getlocale(locale.LC_NUMERIC)
+    with system_lc_numeric():
+        assert locale.getlocale(locale.LC_NUMERIC) == lc_numeric
+    assert locale.getlocale(locale.LC_NUMERIC) == lc_numeric
 
 
 if __name__ == "__main__":
