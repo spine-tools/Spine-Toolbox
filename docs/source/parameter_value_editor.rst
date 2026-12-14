@@ -19,7 +19,7 @@ Choosing value type
 
 The combo box at the top of the editor window allows changing the type of the current value.
 
-.. image:: img/value_editor_parameter_type.png
+.. image:: img/value_editor/value_editor_parameter_type.png
    :align: center
 
 Plain values
@@ -29,7 +29,7 @@ The simplest parameter values are of the *Plain value* type.
 The editor window lets you to write a number or string directly to the input field
 or set it to true, false or null as needed.
 
-.. image:: img/value_editor_plain.png
+.. image:: img/value_editor/value_editor_plain.png
    :align: center
    :width: 70%
 
@@ -45,7 +45,7 @@ including one and multi dimensional indexed arrays.
 In Parameter value editor a map is shown as a table where the last non-empty cell on each row
 contains the value while the preceding cells contain the value's indexes.
 
-.. image:: img/value_editor_map.png
+.. image:: img/value_editor/value_editor_map.png
    :align: center
 
 The extra gray column on the right allows expanding the map with a new dimension.
@@ -68,13 +68,13 @@ This works only if the last dimension's type is datetime.
 For example the following map contains two time dimensions.
 Since the indexes are datetimes, the 'inner' dimension can be converted to time series.
 
-.. image:: img/value_editor_map_before_conversion.png
+.. image:: img/value_editor/value_editor_map_before_conversion.png
    :align: center
    :width: 70%
 
 After clicking **Convert leaves to time series** the map looks like this:
 
-.. image:: img/value_editor_map_after_conversion.png
+.. image:: img/value_editor/value_editor_map_after_conversion.png
    :align: center
    :width: 70%
 
@@ -85,10 +85,10 @@ There are two types of time series: *variable* and *fixed resolution*.
 Variable resolution means that the time stamps can be arbitrary
 while in fixed resolution series the time steps between consecutive stamps are fixed.
 
-.. image:: img/value_editor_time_series_fixed.png
+.. image:: img/value_editor/value_editor_time_series_fixed.png
    :align: center
 
-.. image:: img/value_editor_time_series_variable.png
+.. image:: img/value_editor/value_editor_time_series_variable.png
    :align: center
 
 The editor window is split into two in both cases.
@@ -120,7 +120,7 @@ The time pattern editor holds a single table which shows the *time period* on th
 and the corresponding values on the left.
 Inserting/removing rows and copy-pasting works as in the time series editor.
 
-.. image:: img/value_editor_time_pattern.png
+.. image:: img/value_editor/value_editor_time_pattern.png
    :align: center
 
 Time periods consist of the following elements:
@@ -147,7 +147,7 @@ Note that not all value types can be plotted.
 The type can be selected from the *Value type* combobox.
 Inserting/removing rows and copy-pasting works as in the time series editor.
 
-.. image:: img/value_editor_array.png
+.. image:: img/value_editor/value_editor_array.png
    :align: center
 
 Datetimes
@@ -156,7 +156,7 @@ Datetimes
 The datetime value should be entered in `ISO8601 <https://en.wikipedia.org/wiki/ISO_8601>`_ format.
 Clicking small arrow on right end of the input field opens up a calendar that can be used to select a date.
 
-.. image:: img/value_editor_datetime.png
+.. image:: img/value_editor/value_editor_datetime.png
    :align: center
    :width: 70%
 
@@ -165,6 +165,6 @@ Durations
 
 A single value or a comma separated list of time durations can be entered to the *Duration* field.
 
-.. image:: img/value_editor_duration.png
+.. image:: img/value_editor/value_editor_duration.png
    :align: center
    :width: 70%

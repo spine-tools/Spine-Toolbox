@@ -10,6 +10,9 @@
 .. |open_file| image:: ../../../spinetoolbox/ui/resources/menu_icons/folder-open-solid.svg
    :width: 16
    :alt:
+.. |python_logo| image:: ../../../spinetoolbox/ui/resources/python-logo.svg
+   :width: 16
+   :alt:
 
 .. _The Diet Problem:
 
@@ -651,16 +654,31 @@ Note, that the script has no notion of scenarios or alternatives.
 Spine Engine and `spinedb_api` together ensure that the script "sees" only
 relevant data when it reads the input database.
 
-The script depends on :literal:`pyomo` and :literal:`spinedb_api` packages
-which we installed into the :literal:`.venv` virtual environment in :ref:`Setting Up the Project`.
-We need to set the Tool to use that environment when we execute it.
-Click the |open_file| button on the left of :guilabel:`Interpreter` to open a file dialog.
-The exact location of the Python interpreter in the :literal:`.venv` environment depends on your system,
-but if you are on Windows, browse to :file:`<project root>/.venv/Scripts` and select :file:`python.exe`.
-Python interpreter is :file:`<project root>/.venv/bin/python` on Linux and MacOS.
-Note, that you may need to unhide the :literal:`.venv` directory before it is shown in the file dialog.
+The script depends on the :literal:`pyomo` and :literal:`spinedb_api` packages,
+which we installed into the :literal:`.venv` virtual environment in
+:ref:`Setting Up the Project`. We need to configure the Tool to use that
+environment when it is executed.
 
-Press :kbd:`Ctrl+S` to save the specification and close the editor.
+Press :kbd:`Ctrl+S` to save the specification and close the editor. Click the
+Solver project item in **Design View** to ensure it is selected. In the
+**Tool Properties** tab on the right, click the dropdown list next
+to :guilabel:`Execution method` and select :guilabel:`Python interpreter`.
+A Python interpreter dropdown list is shown below the execution method.
+Click the |python_logo| button next to the Python interpreter dropdown
+list to open a file dialog.
+
+The exact location of the Python interpreter in the :literal:`.venv`
+environment depends on your operating system. On Windows, browse to
+:file:`<project root>/.venv/Scripts` and select :file:`python.exe`.
+On Linux and macOS, the Python interpreter is located at
+:file:`<project root>/.venv/bin/python`.
+
+Note that you may need to unhide the :literal:`.venv` directory before it
+appears in the file dialog.
+
+After selecting the interpreter and closing the file dialog, the path to the
+Python interpreter from the virtual environment should be shown in the
+**Tool Properties** tab.
 
 Solving the Model
 =================

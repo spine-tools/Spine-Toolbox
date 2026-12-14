@@ -124,7 +124,7 @@ Setting up Spine Toolbox (client)
 
 2. Start Spine Toolbox and open a project
 
-3. Open the **Engine** page in Spine Toolbox Settings (**File -> Settings...**)
+3. Open the **Engine** page in Spine Toolbox Settings (:menuselection:`File --> Settings...`)
 
    - Enable remote execution from the checkbox (Enabled)
    - Set up the Spine Engine Server settings (host, port, security model, and security folder).

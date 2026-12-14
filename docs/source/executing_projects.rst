@@ -14,119 +14,129 @@
 Executing Projects
 ******************
 
-This section describes how executing a project works and what resources are passed between project
-items at execution time. The buttons used to control executions are located in the **Toolbar**'s Execute -section.
-Execution happens by either pressing the *Execute Project* button (|play-all|) to execute the
-whole project, or by pressing the *Execute Selected* button (|play-selected|) to only execute selected items.
-Next to these buttons is the **Stop** button (|stop|), which can be used to stop an ongoing execution.
-A project consists of project items and connections (yellow arrows) that are visualized on the **Design View**.
-You use the project items and the connections to build a **Directed Acyclic Graph (DAG)**, with the project
-items as *nodes* and the connections as *edges*. The DAG is traversed using the **breadth-first-search** algorithm.
+This section describes how Spine Toolbox executes projects and how resources are passed between
+project items during execution.
 
-Rules of DAGs:
+Projects are executed by clicking Execute Project |play-all| in the Toolbar. Spine Toolbox determines
+the execution order from the connections between project items and executes items when their required
+predecessors have completed successfully. An ongoing execution can be stopped using Stop |stop|.
 
-1. A single project item with no connections is a DAG.
-2. All project items that are connected, are considered as a single DAG (no matter, which
-   direction the arrows go). If there is a path between two items, they are considered as belonging
-   to the same DAG.
-3. Even though loops are not allowed in classic DAG's, these are allowed in Spine Toolbox! See section
-   :ref:`Links and Loops`.
+Executing Selected Items
+========================
 
-You can connect the nodes in the **Design View** how ever you want but you cannot execute the resulting
-DAGs if they break the rules above. Here is an example project with three DAGs.
+You can also execute only selected items by selecting them in the Design View and clicking Execute Selected
+|play-selected|.
 
-.. image:: img/example_dags.png
+You can select multiple project items by holding the :kbd:`Ctrl` key and clicking the desired items,
+or by drawing a selection rectangle in the **Design View** by dragging with the left mouse button pressed.
+
+Execution Graphs
+================
+
+A project is composed of project items and connections (yellow arrows) shown in the **Design View**.
+Together they form one or more execution graphs. Spine Toolbox represents each execution graph as a
+**Directed Acyclic Graph (DAG)**, where project items are *nodes* and connections are *edges*.
+The DAG is traversed using a breadth-first search algorithm.
+
+Rules for execution graphs:
+
+1. A single project item without any connections forms a valid graph.
+2. All connected project items belong to the same graph, regardless of connection direction.
+3. Ordinary cyclic connections are not allowed. To create iterative workflows,
+   use the loop constructs described in :ref:`Links and Loops`.
+
+Graphs that cannot be resolved into a valid execution order are marked as invalid and are skipped during execution.
+
+Here is an example project with three DAGs.
+
+.. image:: img/executing_projects/example_dags.png
    :align: center
 
-- DAG 1: items: **a**, **b**, **c**, **d**. connections: **a**-**b**, **a**-**c**, **b**-**d**, **c**-**d**
-- DAG 2: items: **e**, **f**. connections: **e**-**f**
-- DAG 3: items: **g**. connections: None
+- **DAG 1**
 
-The numbers on the upper left corners of the icons show the item's **execution ranks**
-which roughly tell the order of execution within a DAG.
-Execution order of DAG 1 is **a->b->c->d** or **a->c->b->d** because **b** and **c** are **siblings**
-which is also indicated by their equal execution rank.
-DAG 2 execution order is **e->f** and DAG 3 is just **g**.
-All three DAGs are executed in a row though which DAG gets executed first is undefined.
-Therefore all DAGs have their execution ranks starting from 1.
+  - Items: **a**, **b**, **c**, **d**
+  - Connections: **a**-**b**, **a**-**c**, **b**-**d**, **c**-**d**
 
-We use the words **predecessor** and **successor** to refer to project items that are upstream or
-downstream from a project item. **Direct predecessor** is a project item that is the immediate predecessor
-while **Direct Successor** is a project item that is the immediate successor.
-For example, in the DAG 1 presented before, the
-successors of **a** are project items **b**, **c** and **d**. The direct successor of **b** is **d**. The
-predecessor of **b** is **a**, which is also its direct predecessor.
+- **DAG 2**
 
-After you press the |play-all| button, you can follow the progress
-and the current executed item in the **Event Log**.
-**Design view** also animates the execution.
+  - Items: **e**, **f**
+  - Connections: **e**-**f**
 
-Items in a DAG that breaks the rules above are marked by X as their rank.
-Such DAGs are skipped during execution.
-The image below shows such a DAG where the items form a loop (see how to make a loop in :ref:`Links and Loops`)
+- **DAG 3**
 
-.. image:: img/dag_broken.png
+  - Items: **g**
+  - Connections: None
+
+The numbers in the upper-left corner of each item show its **execution rank**. Execution ranks indicate the earliest
+stage at which an item can be executed. Items with the same rank can be executed in any order because they do not
+depend on each other.
+
+For DAG 1, execution begins with **a**. Items **b** and **c** may execute in either
+order because they have the same execution rank. Item **d** executes last because it
+depends on both **b** and **c**.
+
+DAG 2 executes in the order **e->f**, while DAG 3 consists of the single item **g**.
+The three DAGs are executed independently. The order in which the DAGs are processed is not defined,
+so execution ranks are calculated separately for each DAG and therefore start from 1 in every DAG.
+
+The terms *predecessor* and *successor* refer to project items upstream and downstream of another item.
+A *direct predecessor* is immediately upstream of an item, while a *direct successor* is immediately downstream.
+
+In DAG 1, the successors of **a** are **b**, **c**, and **d**.
+The direct successor of **b** is **d**.
+The predecessor of **b** is **a**, which is also its direct predecessor.
+
+After you press the |play-all| button, you can follow the progress and the current executed item in the **Event Log**.
+**Design View** also animates the execution.
+
+Invalid Execution Graphs
+========================
+
+Items belonging to an invalid DAG are marked with an X instead of an execution rank. Such DAGs are skipped
+during execution. The image below shows an invalid execution graph where the items form an ordinary cycle.
+To create iterative workflows, use the loop constructs described in :ref:`Links and Loops`.
+
+.. image:: img/executing_projects/dag_broken.png
    :align: center
 
-You can also execute only the selected parts of a project by multi-selecting the items you want and
-pressing the |play-selected| button in the tool bar. For example, to execute only items
-**b**, **d** and **f**, select the items in **Design View** and click |play-selected| button.
 
-.. tip::
-   You can select multiple project items by holding the **Ctrl** key down and clicking on
-   desired items or by drawing a rectangle on the **Design view**.
+Resource Propagation
+====================
 
+When a project item is executed, it can provide resources to its direct successors through project connections.
 
-Example DAG
-===========
+For example, a Data Connection containing ``data.csv`` makes that resource available to connected successor items.
+Tools can then use the resource as an input file, command-line argument, or other execution resource.
 
-When you have created at least one Tool specification, you can execute a Tool as part of the DAG. The
-Tool specification defines the process that is executed by the Tool project item. As an example, below
+Example Workflow
+================
+
+Once you have created at least one Tool specification, you can execute a Tool as part of a DAG.
+The Tool specification defines the process executed by the Tool project item. As an example, below
 we have two project items; **Data files** Data Connection and **Julia model** Tool connected to each other.
 
-.. image:: img/execution_data_connection_selected.png
+.. image:: img/executing_projects/execution_data_connection_selected.png
    :align: center
 
 In this example, **Data files** has a single file reference ``data.csv``.
-Data Connections make their files visible to direct successors and thus the connection between **Data Files**
+Data Connections make their files visible to direct successors and thus the connection between **Data files**
 and **Julia model** provides ``data.csv`` to the latter.
 
 Selecting the **Julia model** shows its properties in the **Tool Properties** dock widget.
 
-.. image:: img/execution_julia_tool_selected.png
+.. image:: img/executing_projects/execution_julia_tool_selected.png
    :align: center
 
-In the top of the Tool Properties, there is a **Specification** drop-down menu.
-From this drop-down menu, you can select the Tool specification for this particular Tool item.
-In this case, the **Julia model specification** tool specification has been selected for the **Julia model** Tool.
-Below the drop-down menu, you can make and/or choose a precompiled sysimage (only available for Julia tools) and
-edit the Tool's **Command line arguments**. Note that the **Available resources** list contains
-``<project>/data.csv`` resource, which is provided to this Tool by the **Data files** project item. You can make this
-resource available to the Tool, by dragging the ``<project>/data.csv`` item with your mouse from the
-**Available resources** list and dropping it under the *Tool arguments* item in the **Command line arguments** list.
-The **Execute in** radio buttons control whether the files defined for this Tool (in the Tool specification editor)
-are first copied to a **work** directory and executed there, or if the execution should happen in the **source**
-directory where the main program file is located. **Source code root directory** lets you specify an alternative
-source directory which is useful e.g. if the Tool is a software package that should be run from the package root
-instead of the location of the main program file. In **Reuse console id**, a free console name can be given.
-This can be used to execute multiple Tools in the workflow using the same console, which can be useful for limiting
-the number of concurrent processes Spine Toolbox spawns (See also **File->Settings->Engine**) or for debugging. When
-no console id is given, the Tool is executed in its own console. The executable used in executing the Tool is shown
-below the console id. Below that, there is a checkbox with the choice to **kill consoles at the end of execution**
-which might be useful to constraint memory usage. **Log process output to a file** redirects the Tool's stdout &
-stderr to a file in ``<project dir>/.spinetoolbox/<Tool name>/logs/``
-**Results...** button opens the Tool's result archive directory in system's file browser. You can change the default
-result archive directory from the line edit and the Open folder button next to the **Results** button.
+The Tool Properties widget contains additional execution settings such as execution location,
+console reuse, logging, and result archive configuration.
+For details, see :ref:`Configuring Tool Execution`.
 
-When you click on the |play-all| button, the execution starts from the **Data files** Data Connection as indicated by
-the execution rank numbers (the number in the upper-left corner of the project item icon). When executed, Data
-Connection items *advertise* their files and references to project items that are their direct successors. In this
-particular example, ``data.csv`` contained in **Data files** is also a required input file for
-**Julia model specification**. When the **Julia model** is executed, it checks if it finds ``data.csv`` from its direct
-predecessor items that have already been executed. Once the input file has been found the Tool starts processing
-the main program file *script.jl*. Note that if the connection would be the other way around (from **Julia model**
-to **Data files**) execution would start from the **Julia model** and it would fail because it wouldn't be able to
-find the required ``data.csv``. The same thing happens if there is no connection between the two project items.
+When **Data files** executes, it provides ``data.csv`` to its direct successors.
+Since **Julia model** is connected as a successor, the file becomes available to the Tool.
 
-Since the Tool specification type was set as *Julia* and the main program is a Julia script, Spine Toolbox starts the
-execution in the Julia Basic Console by default (See :ref:`Settings` section).
+When **Julia model** executes, it checks whether the resources required by its Tool specification
+are available from already executed predecessor items. Because ``data.csv`` has been provided by a predecessor
+item, execution succeeds and the Julia script starts.
+
+If the connection were reversed, or if no connection existed, the Tool would not receive ``data.csv`` and execution
+would fail.
