@@ -20,7 +20,7 @@ import shutil
 from typing import TYPE_CHECKING
 from PySide6.QtCore import QPoint, QSettings, QSize, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
-from PySide6.QtWidgets import QColorDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import QColorDialog, QMessageBox, QWidget, QComboBox
 from spine_engine.utils.helpers import (
     resolve_conda_executable,
     resolve_default_julia_executable,
@@ -79,8 +79,6 @@ class SettingsWidgetBase(QWidget):
         Args:
             qsettings (QSettings): Toolbox settings
         """
-        # FIXME: setting the parent to toolbox causes the checkboxes in the
-        # groupBox_general to not layout correctly, this might be caused elsewhere?
         from ..ui.settings import Ui_SettingsForm  # pylint: disable=import-outside-toplevel
 
         super().__init__(parent=None)  # Do not set parent. Uses own stylesheet.
@@ -114,26 +112,34 @@ class SettingsWidgetBase(QWidget):
             self.update_ui_and_close()
 
     def mousePressEvent(self, e):
-        """Save mouse position at the start of dragging.
+        """Initializes window dragging when the left mouse button is pressed outside a combo box.
 
-        Args:
-            e (QMouseEvent): Mouse event
+            Args:
+                e (QMouseEvent): Mouse event
         """
-        self._mouse_press_pos = e.globalPos()
-        self._mouse_move_pos = e.globalPos()
+        if e.button() == Qt.MouseButton.LeftButton:
+            widget = self.childAt(e.pos())
+            if not isinstance(widget, QComboBox):
+                self._mouse_press_pos = e.globalPos()
+                self._mouse_move_pos = e.globalPos()
+            else:
+                self._mouse_press_pos = None
+                self._mouse_move_pos = None
         super().mousePressEvent(e)
 
     def mouseReleaseEvent(self, e):
-        """Save mouse position at the end of dragging.
+        """"Handles mouse release events and resets the window dragging state.
 
-        Args:
-            e (QMouseEvent): Mouse event
+            Args:
+                e (QMouseEvent): Mouse event
         """
         if self._mouse_press_pos is not None:
             self._mouse_release_pos = e.globalPos()
             moved = self._mouse_release_pos - self._mouse_press_pos
             if moved.manhattanLength() > 3:
                 e.ignore()
+        self._mouse_press_pos = None
+        self._mouse_move_pos = None
 
     def mouseMoveEvent(self, e):
         """Moves the window when mouse button is pressed and mouse cursor is moved.
@@ -141,14 +147,14 @@ class SettingsWidgetBase(QWidget):
         Args:
             e (QMouseEvent): Mouse event
         """
-        currentpos = self.pos()
-        globalpos = e.globalPos()
-        if not self._mouse_move_pos:
+        if self._mouse_move_pos is None:
             e.ignore()
             return
+        if not e.buttons() & Qt.MouseButton.LeftButton:
+            return
+        globalpos = e.globalPos()
         diff = globalpos - self._mouse_move_pos
-        newpos = currentpos + diff
-        self.move(newpos)
+        self.move(self.pos() + diff)
         self._mouse_move_pos = globalpos
 
     def update_ui(self):

@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractScro
     QSpinBox, QSplitter, QStackedWidget, QToolButton,
     QVBoxLayout, QWidget)
 
-from spinetoolbox.widgets.custom_combobox import CustomQComboBox
+from spinetoolbox.widgets.custom_combobox import ElidedCombobox
 from spinetoolbox import resources_icons_rc
 
 class Ui_SettingsForm(object):
@@ -473,7 +473,7 @@ class Ui_SettingsForm(object):
 
         self.horizontalLayout_8 = QHBoxLayout()
         self.horizontalLayout_8.setObjectName(u"horizontalLayout_8")
-        self.comboBox_python_interpreters = CustomQComboBox(self.groupBox_python)
+        self.comboBox_python_interpreters = ElidedCombobox(self.groupBox_python)
         self.comboBox_python_interpreters.setObjectName(u"comboBox_python_interpreters")
         sizePolicy6 = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         sizePolicy6.setHorizontalStretch(0)
@@ -504,7 +504,7 @@ class Ui_SettingsForm(object):
 
         self.horizontalLayout_13 = QHBoxLayout()
         self.horizontalLayout_13.setObjectName(u"horizontalLayout_13")
-        self.comboBox_python_kernels = CustomQComboBox(self.groupBox_python)
+        self.comboBox_python_kernels = ElidedCombobox(self.groupBox_python)
         self.comboBox_python_kernels.setObjectName(u"comboBox_python_kernels")
         sizePolicy6.setHeightForWidth(self.comboBox_python_kernels.sizePolicy().hasHeightForWidth())
         self.comboBox_python_kernels.setSizePolicy(sizePolicy6)
@@ -579,7 +579,7 @@ class Ui_SettingsForm(object):
 
         self.horizontalLayout_5 = QHBoxLayout()
         self.horizontalLayout_5.setObjectName(u"horizontalLayout_5")
-        self.comboBox_julia_path = CustomQComboBox(self.groupBox_julia)
+        self.comboBox_julia_path = ElidedCombobox(self.groupBox_julia)
         self.comboBox_julia_path.setObjectName(u"comboBox_julia_path")
         sizePolicy6.setHeightForWidth(self.comboBox_julia_path.sizePolicy().hasHeightForWidth())
         self.comboBox_julia_path.setSizePolicy(sizePolicy6)
@@ -605,7 +605,7 @@ class Ui_SettingsForm(object):
 
         self.horizontalLayout_7 = QHBoxLayout()
         self.horizontalLayout_7.setObjectName(u"horizontalLayout_7")
-        self.comboBox_julia_project_path = CustomQComboBox(self.groupBox_julia)
+        self.comboBox_julia_project_path = ElidedCombobox(self.groupBox_julia)
         self.comboBox_julia_project_path.setObjectName(u"comboBox_julia_project_path")
         sizePolicy6.setHeightForWidth(self.comboBox_julia_project_path.sizePolicy().hasHeightForWidth())
         self.comboBox_julia_project_path.setSizePolicy(sizePolicy6)
@@ -631,7 +631,7 @@ class Ui_SettingsForm(object):
 
         self.horizontalLayout_9 = QHBoxLayout()
         self.horizontalLayout_9.setObjectName(u"horizontalLayout_9")
-        self.comboBox_julia_kernel = CustomQComboBox(self.groupBox_julia)
+        self.comboBox_julia_kernel = ElidedCombobox(self.groupBox_julia)
         self.comboBox_julia_kernel.setObjectName(u"comboBox_julia_kernel")
         sizePolicy6.setHeightForWidth(self.comboBox_julia_kernel.sizePolicy().hasHeightForWidth())
         self.comboBox_julia_kernel.setSizePolicy(sizePolicy6)
