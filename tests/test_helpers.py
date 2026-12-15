@@ -549,19 +549,22 @@ class TestPlainToToolTip:
 def _rendered_blocks(rich_text: str) -> list[tuple[str, bool, list[tuple[str, QTextCharFormat]]]]:
     """Returns the text, list membership and formatted fragments of each block of rendered rich text."""
     document = QTextDocument()
-    document.setHtml(rich_text)
-    blocks = []
-    block = document.begin()
-    while block.isValid():
-        fragments = []
-        iterator = block.begin()
-        while not iterator.atEnd():
-            fragment = iterator.fragment()
-            fragments.append((fragment.text(), fragment.charFormat()))
-            iterator += 1
-        blocks.append((block.text(), block.textList() is not None, fragments))
-        block = block.next()
-    return blocks
+    try:
+        document.setHtml(rich_text)
+        blocks = []
+        block = document.begin()
+        while block.isValid():
+            fragments = []
+            iterator = block.begin()
+            while not iterator.atEnd():
+                fragment = iterator.fragment()
+                fragments.append((fragment.text(), fragment.charFormat()))
+                iterator += 1
+            blocks.append((block.text(), block.textList() is not None, fragments))
+            block = block.next()
+        return blocks
+    finally:
+        document.deleteLater()
 
 
 def _block_texts(rich_text: str) -> list[tuple[str, bool]]:

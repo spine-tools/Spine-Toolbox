@@ -1793,16 +1793,19 @@ def markdown_to_rich(text: str) -> str:
     # Markdown joins consecutive lines into one paragraph; a line separator keeps the break.
     markdown = _LINE_BREAK.sub("\u2028\n", "\n".join(text.splitlines()))
     document = QTextDocument()
-    document.setMarkdown(markdown, QTextDocument.MarkdownFeature.MarkdownNoHTML)
-    block = document.begin()
-    while block.isValid():
-        # A separator at the end of a paragraph or list item would show as an extra empty line.
-        if block.text().endswith("\u2028"):
-            cursor = QTextCursor(block)
-            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
-            cursor.deletePreviousChar()
-        block = block.next()
-    return wrap_rich_text(_HTML_BODY.search(document.toHtml()).group(1))
+    try:
+        document.setMarkdown(markdown, QTextDocument.MarkdownFeature.MarkdownNoHTML)
+        block = document.begin()
+        while block.isValid():
+            # A separator at the end of a paragraph or list item would show as an extra empty line.
+            if block.text().endswith("\u2028"):
+                cursor = QTextCursor(block)
+                cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                cursor.deletePreviousChar()
+            block = block.next()
+        return wrap_rich_text(_HTML_BODY.search(document.toHtml()).group(1))
+    finally:
+        document.deleteLater()
 
 
 def description_to_tool_tip(description: str | None) -> str | None:
