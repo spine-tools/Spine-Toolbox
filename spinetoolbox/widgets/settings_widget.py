@@ -114,8 +114,8 @@ class SettingsWidgetBase(QWidget):
     def mousePressEvent(self, e):
         """Initializes window dragging when the left mouse button is pressed outside a combo box.
 
-            Args:
-                e (QMouseEvent): Mouse event
+        Args:
+            e (QMouseEvent): Mouse event
         """
         if e.button() == Qt.MouseButton.LeftButton:
             widget = self.childAt(e.pos())
@@ -128,10 +128,10 @@ class SettingsWidgetBase(QWidget):
         super().mousePressEvent(e)
 
     def mouseReleaseEvent(self, e):
-        """"Handles mouse release events and resets the window dragging state.
+        """ "Handles mouse release events and resets the window dragging state.
 
-            Args:
-                e (QMouseEvent): Mouse event
+        Args:
+            e (QMouseEvent): Mouse event
         """
         if self._mouse_press_pos is not None:
             self._mouse_release_pos = e.globalPos()
