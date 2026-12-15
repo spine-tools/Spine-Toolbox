@@ -1771,12 +1771,12 @@ def wrap_rich_text(text: str) -> str:
 
 def plain_to_rich(text: str) -> str:
     """Turns plain text into rich text, escaping markup characters and keeping line breaks."""
-    return wrap_rich_text("<br>".join(html.escape(text, quote=False).splitlines()))
+    return list_to_rich_text(text.splitlines())
 
 
 def list_to_rich_text(data: Iterable[str]) -> str:
     """Turns a sequence of plain strings into rich text with one string per line."""
-    return plain_to_rich("\n".join(data))
+    return wrap_rich_text("<br>".join(html.escape(line, quote=False) for line in data))
 
 
 def plain_to_tool_tip(text: str | None) -> str | None:
