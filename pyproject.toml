@@ -13,6 +13,7 @@ classifiers = [
 requires-python = ">=3.11"  # Remember to bump Black's target-version below if bumping this.
 dependencies = [
     "PySide6 >= 6.9",
+    "bokeh",
     "jupyter_client >=6.0",
     "qtconsole >=5.1",
     "spinedb_api>=0.36.8",
@@ -59,6 +60,14 @@ exclude = [
     "fig*",
     "tests*",
     "tool_specifications*"
+]
+
+[tool.setuptools.package-data]
+spinetoolbox = [
+    "plotting_resources/*.js",
+    "plotting_resources/*.json",
+    "plotting_resources/*.svg",
+    "plotting_resources/*.ts",
 ]
 
 [tool.coverage.run]

@@ -12,11 +12,15 @@
 
 """Unit tests for the plotting module."""
 
+from collections.abc import Iterator
 from contextlib import contextmanager
-import unittest
+import hashlib
+from itertools import chain
+import json
+from typing import cast
 from unittest.mock import patch
-from matplotlib.gridspec import GridSpec
 import numpy
+import pandas as pd
 from PySide6.QtCore import QItemSelectionModel, QModelIndex, QObject
 from PySide6.QtWidgets import QApplication
 import pytest
@@ -30,23 +34,310 @@ from spinedb_api import (
     to_database,
 )
 from spinetoolbox.plotting import (
-    LEGEND_PLACEMENT_THRESHOLD,
-    IndexName,
+    CUSTOM_MODELS,
     PlottingError,
-    TreeNode,
-    XYData,
-    add_row_to_exception,
-    combine_data_with_same_indexes,
-    convert_indexed_value_to_tree,
+    _flatten,
+    check_columns,
+    check_shapes,
+    get_ranges,
+    get_resource,
+    get_variants,
+    is_sequence,
+    pad_num,
+    parse_time,
     plot_data,
     plot_pivot_table_selection,
-    raise_if_incompatible_x,
-    reduce_indexes,
-    turn_node_to_xy_data,
+    squeeze_df,
 )
+from spinetoolbox.widgets.plot_widget import PlotWidget
 from tests.mock_helpers import TestCaseWithQApplication
 
 
+@pytest.mark.parametrize(
+    "data,seq",
+    [
+        (["P1", "P01", "P314", "P001"], [1, 1, 314, 1]),
+        (["T1", "T01", "t314", "t001"], [1, 1, 314, 1]),
+    ],
+)
+@pytest.mark.parametrize("col_t", [object, pd.StringDtype(na_value=pd.NA)])
+def test_parse_sequence_patterns(col_t: type, data: list[str], seq: list[str]):
+    df = pd.DataFrame(data, columns=["col"], dtype=col_t)
+    res = parse_time(df)
+    assert res.col.tolist() == seq
+
+
+@pytest.mark.parametrize(
+    "col1,col2,col3,col4,scols",
+    [
+        (["a"], ["aa"], ["foo", "bar"], [1, 2], 2),
+        (["a"], ["aa"], ["foo", "bar", "baz"], [1, pd.NA, 3], 2),
+        (["a"], ["aa"], ["foo", "bar", "baz"], [1, 2, 2], 2),
+        (["a"], ["aa"], ["foo", "bar", "bar"], [1, 2, 2], 2),
+    ],
+)
+def test_squeeze_df(col1: list, col2: list, col3: list, col4: list, scols: int):
+    rows = len(col4)
+    df = pd.DataFrame({"a": col1 * rows, "b": col2 * rows, "label": col3, "value": col4})
+    expect = df.loc[:, df.columns[scols:]]
+    res, common = squeeze_df(df)
+    assert pd.testing.assert_frame_equal(res, expect) is None
+    assert common == {"a": col1[0], "b": col2[0]}
+
+
+@pytest.mark.parametrize(
+    "data,match_",
+    [
+        (
+            [
+                {"a": ["foo", "bar"], "value": [1, 2]},
+                {"a": ["foo", "bar"], "value": [1, 2]},
+            ],
+            True,
+        ),
+        (
+            [
+                {"a": [1, 2], "value": [2.71, 3.14]},
+                {"a": [1, 2], "value": [3, 4]},
+            ],
+            False,  # type mismatch
+        ),
+        (
+            [
+                {"a": [1, 2], "value": [2.71, 3.14]},
+                {"a": [1, 2], "value": [1.11, 0.0]},
+            ],
+            True,
+        ),
+        (
+            [
+                {"a": [1, 2], "value": [2.71, 3.14]},
+                {"b": [1, 2], "value": [1.11, 0.0]},
+            ],
+            False,  # column name mismatch
+        ),
+    ],
+)
+def test_check_columns(data: dict[str, list], match_: bool):
+    dfs = [pd.DataFrame(d) for d in data]
+    assert match_ == check_columns(dfs)
+    if not match_:
+        with pytest.raises(PlottingError):
+            check_columns(dfs, _raise=True)
+
+
+@pytest.mark.parametrize(
+    "data,match_",
+    [
+        (
+            [
+                {"a": ["foo", "bar"], "value": [1, 2]},
+                {"a": ["foo", "bar"], "value": [1, 2]},
+            ],
+            True,
+        ),
+        (
+            [
+                {"a": [1, 2, 3], "value": [2.71, 3.14, 1.11]},
+                {"a": [1, 2], "value": [3, 4]},
+            ],
+            False,
+        ),
+    ],
+)
+def test_check_shapes(data: dict[str, list], match_: bool):
+    dfs = [pd.DataFrame(d) for d in data]
+    assert match_ == check_shapes(dfs)
+    if not match_:
+        with pytest.raises(PlottingError):
+            check_shapes(dfs, _raise=True)
+
+
+@pytest.mark.parametrize(
+    "data,seq",
+    [
+        ([1, 2], True),  # integers
+        (pd.date_range("2020-01-01", "2020-01-02", freq="1D"), True),  # dt
+        (["foo", "bar"], False),  # string
+        ([2.71, 3.14], False),  # float
+    ],
+)
+def test_is_sequence(data, seq: bool):
+    assert seq == is_sequence(pd.Series(data).dtype)
+
+
+def test_variants():
+    sdf = pd.DataFrame(
+        {
+            "a": ["foo", "foo", "bar", "bar"],
+            "b": [1, 2, 1, 2],
+            "value": [2.71, 3.14, 1.2, 3.2],
+        }
+    )
+    nplots, seq_cols = get_variants(sdf)
+    pd.testing.assert_frame_equal(nplots, pd.DataFrame({"a": ["foo", "bar"]}))
+    pd.testing.assert_frame_equal(seq_cols, pd.DataFrame({"b": [1, 2]}))
+
+
+@pytest.fixture
+def values():
+    ts = TimeSeriesVariableResolution(
+        ["2020-01-01", "2020-01-02"], [1.0, 2.0], ignore_year=False, repeat=False, index_name="t"
+    )
+    m1 = Map(["x", "y"], [1.0, 2.0], index_name="index_2")
+    m2 = Map(["z"], [3.0], index_name="index_2")
+    return {
+        "array": Array([1.0, 2.0, 3.0], index_name="value"),
+        "time_pattern": TimePattern(["D1", "D2"], [1.0, 2.0], index_name="t"),
+        "time_series": ts,
+        "nested_map": Map(["a", "b"], [m1, m2], index_name="index_1"),
+        "nested_map_of_ts": Map(["p"], [Map(["a", "b"], [ts, ts], index_name="index_1")], index_name="index_0"),
+        "flat_map": Map(["a", "b"], [1.0, 2.0], index_name="index_1"),
+        "map_of_ts": Map(["a"], [ts], index_name="index_1"),
+        "map_of_array": Map(["a"], [Array([1.0, 2.0], index_name="i")], index_name="index_1"),
+    }
+
+
+@pytest.mark.parametrize(
+    "key, expected_columns",
+    [
+        ("array", ["value"]),
+        ("time_pattern", ["t", "value"]),
+        ("time_series", ["t", "value"]),
+        ("nested_map", ["index_1", "index_2", "value"]),
+        ("nested_map_of_ts", ["index_0", "index_1", "t", "value"]),
+        ("flat_map", ["index_1", "value"]),
+        ("map_of_ts", ["index_1", "t", "value"]),
+    ],
+)
+def test_columns(values, key, expected_columns):
+    columns, _ = _flatten(values[key], top=True, drop_array_index=True)
+    assert columns == expected_columns
+
+
+@pytest.mark.parametrize(
+    "key, expected_shape",
+    [
+        ("array", (3, 1)),
+        ("time_pattern", (2, 2)),
+        ("time_series", (2, 2)),
+        ("nested_map", (3, 3)),
+        ("nested_map_of_ts", (4, 4)),
+        ("flat_map", (2, 2)),
+        ("map_of_ts", (2, 3)),
+    ],
+)
+def test_shape(values, key, expected_shape):
+    _, rows = _flatten(values[key], top=True, drop_array_index=True)
+    assert numpy.shape(rows) == expected_shape
+
+
+@pytest.mark.parametrize(
+    "key, expected",
+    [
+        ("nested_map", [["a", "x", 1.0], ["a", "y", 2.0], ["b", "z", 3.0]]),
+        (
+            "nested_map_of_ts",
+            [
+                ["p", "a", numpy.datetime64("2020-01-01"), 1.0],
+                ["p", "a", numpy.datetime64("2020-01-02"), 2.0],
+                ["p", "b", numpy.datetime64("2020-01-01"), 1.0],
+                ["p", "b", numpy.datetime64("2020-01-02"), 2.0],
+            ],
+        ),
+    ],
+)
+def test_nested_map_rows(values, key, expected):
+    _, rows = _flatten(values[key], top=True, drop_array_index=True)
+    assert rows == expected
+
+
+def test_nested_array_keeps_index(values):
+    """A nested array keeps its index so multi-element rows don't collapse."""
+    cols, rows = _flatten(values["map_of_array"], top=True, drop_array_index=True)
+    assert cols == ["index_1", "i", "value"]
+    assert numpy.shape(rows) == (2, 3)
+
+
+def test_drop_array_index_false():
+    array = Array([1.0, 2.0, 3.0])  # default index name "i"
+    cols, _ = _flatten(array, top=True, drop_array_index=False)
+    assert cols == ["i", "value"]
+
+
+def test_variants_multiple_sequence_columns():
+    sdf = pd.DataFrame({"b": [1, 2], "c": [3, 4], "value": [2.71, 3.14]})
+    with pytest.raises(PlottingError, match="multiple sequence columns"):
+        get_variants(sdf)
+
+
+def test_pad_num():
+    assert pad_num(100) == 105.0
+    assert pad_num(-100) == -95.0
+    assert pad_num(0) == 0.0
+
+
+def test_get_ranges():
+    sdf = pd.DataFrame({"x": [0, 1, 2, 3], "value": [0.1, 0.5, 0.9, 1.5]})
+    assert get_ranges(sdf, []) == ((0, 3), (0, 2))
+
+
+def test_get_ranges_categorical():
+    sdf = pd.DataFrame({"cat": [0, 0, 1, 1], "x": [0, 1, 2, 3], "value": [0.1, 0.5, 0.9, 1.5]})
+    assert get_ranges(sdf, ["cat"]) == ((0, 3), (0, 2))
+
+
+def test_get_resource():
+    content = get_resource("download_action_cb.js")
+    expected = open("spinetoolbox/plotting_resources/download_action_cb.js").read()
+    assert content == expected
+
+
+def test_precompiled_models_are_up_to_date():
+    """The shipped precompiled models must match their source, or end users get stale code."""
+    from bokeh.util.compiler import CustomModel
+
+    compiled = json.loads(get_resource("compiled_models.json"))
+    for model_cls in CUSTOM_MODELS:
+        model = CustomModel(model_cls)
+        source_hash = hashlib.sha256(model.implementation.code.encode("utf-8")).hexdigest()
+        assert (
+            compiled[model.full_name]["source_hash"] == source_hash
+        ), f"{model.full_name} is stale; run bin/build_bokeh_resources.py"
+
+
+def test_precompiled_models_do_not_need_nodejs(monkeypatch):
+    from bokeh.util import compiler
+
+    def _no_nodejs():
+        raise RuntimeError("bokeh unexpectedly tried to use nodejs")
+
+    monkeypatch.setattr(compiler, "_detect_nodejs", _no_nodejs)
+    monkeypatch.setattr(compiler, "_nodejs", None)
+    compiler._bundle_cache.clear()
+    bundle = compiler.bundle_models(list(CUSTOM_MODELS))
+    assert "register_models" in bundle
+
+
+def plot_data_passthrough(dfs: list[pd.DataFrame], _ignored_widget) -> pd.DataFrame:
+    return pd.concat(dfs, axis=0)
+
+
+@contextmanager
+def patched_pivot_table_selection(model, selection) -> Iterator[pd.DataFrame]:
+    from spinetoolbox import plotting
+
+    with patch.object(plotting, "plot_data", plot_data_passthrough):
+        yield cast(pd.DataFrame, plot_pivot_table_selection(model, selection))
+
+
+# TODO: still relevant, but needs refactoring. `plot_pivot_table_selection`
+# still exists, but it now returns a Bokeh-based PlotWidget (`plot_data`
+# writes `file_html(...)` and sets `plot_widget.dataframe`). These tests
+# assert the old matplotlib API (`canvas.axes`, `canvas.legend_axes`,
+# `lines[i].get_xdata(orig=True)`), which no longer exists. Rewrite assertions
+# against the new Bokeh output (e.g. `plot_widget.dataframe` / rendered HTML),
+# and re-check the `_fill_pivot`/`set_filter`/`set_plot_x_column` model helpers.
 class TestPlotPivotTableSelection:
     @staticmethod
     def _add_object_parameter_values(values, db_map, db_mngr):
@@ -109,86 +400,56 @@ class TestPlotPivotTableSelection:
         data_rows_end = model.sourceModel().rowCount()
         return [model.index(row, column) for row in range(first_data_row, data_rows_end)]
 
-    def test_floats(self, db_map, db_mngr, db_editor):
+    def test_common(self, db_map, db_mngr, db_editor):
         self._fill_pivot({"floats": [1.1, 1.2, 1.3]}, db_map, db_mngr, db_editor)
         model = db_editor.pivot_table_proxy
         selection = self._select_column(1, model)
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | floats"
-            assert plot_widget.canvas.axes.get_xlabel() == "alternative_name"
-            assert plot_widget.canvas.axes.get_ylabel() == "floats"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["o1", "o2", "o3"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 3
-            assert list(lines[0].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[0].get_ydata(orig=True)) == [1.1]
-            assert list(lines[1].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[1].get_ydata(orig=True)) == [1.2]
-            assert list(lines[2].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[2].get_ydata(orig=True)) == [1.3]
-        finally:
-            plot_widget.deleteLater()
+        with patched_pivot_table_selection(model, selection) as df:
+            schema_cols = ["database", "parameter_name", "object_name", "alternative_name"]
+            numpy.testing.assert_array_equal(df.columns[:-1], schema_cols)
 
-    def test_ints(self, db_map, db_mngr, db_editor):
-        self._fill_pivot({"ints": [-3, -1, 2]}, db_map, db_mngr, db_editor)
+            single_val_cols = ["database", "alternative_name"]
+            db_alt = df[single_val_cols].drop_duplicates().to_numpy()
+            assert len(db_alt) == 1
+            expected = ["TestPlotPivotTableSelection_db", "Base"]
+            numpy.testing.assert_array_equal(db_alt[0], expected)
+            numpy.testing.assert_array_equal(df["object_name"], ["o1", "o2", "o3"])
+
+        plot_widget = plot_pivot_table_selection(model, selection)
+        assert isinstance(plot_widget, PlotWidget)
+        numpy.testing.assert_array_almost_equal(plot_widget.dataframe["value"], [1.1, 1.2, 1.3])
+
+    @pytest.mark.parametrize(
+        "typename, data",
+        [
+            ("floats", [1.1, 1.2, 1.3]),
+            ("ints", [-3, -1, 2]),
+            (
+                "series",
+                [
+                    TimeSeriesVariableResolution(["2019-07-10T13:00", "2019-07-10T13:20"], [2.3, 5.0], False, False),
+                    TimeSeriesFixedResolution("2019-07-10T13:00", "20m", [3.3, 4.0], False, False),
+                    TimeSeriesVariableResolution(["2019-07-10T13:00", "2019-07-10T13:20"], [4.3, 3.0], False, False),
+                ],
+            ),
+        ],
+    )
+    def test_arrays(self, typename: str, data: list, db_map, db_mngr, db_editor):
+        self._fill_pivot({typename: data}, db_map, db_mngr, db_editor)
         model = db_editor.pivot_table_proxy
         selection = self._select_column(1, model)
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | ints"
-            assert plot_widget.canvas.axes.get_xlabel() == "alternative_name"
-            assert plot_widget.canvas.axes.get_ylabel() == "ints"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["o1", "o2", "o3"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 3
-            assert list(lines[0].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[0].get_ydata(orig=True)) == [-3.0]
-            assert list(lines[1].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[1].get_ydata(orig=True)) == [-1.0]
-            assert list(lines[2].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[2].get_ydata(orig=True)) == [2.0]
-        finally:
-            plot_widget.deleteLater()
+        with patched_pivot_table_selection(model, selection) as df:
+            param_name = df["parameter_name"].unique()
+            assert len(param_name) == 1
+            assert param_name == typename
 
-    def test_time_series(self, db_map, db_mngr, db_editor):
-        ts1 = TimeSeriesVariableResolution(["2019-07-10T13:00", "2019-07-10T13:20"], [2.3, 5.0], False, False)
-        ts2 = TimeSeriesFixedResolution("2019-07-10T13:00", "20m", [3.3, 4.0], False, False)
-        ts3 = TimeSeriesVariableResolution(["2019-07-10T13:00", "2019-07-10T13:20"], [4.3, 3.0], False, False)
-        self._fill_pivot({"series": [ts1, ts2, ts3]}, db_map, db_mngr, db_editor)
-        model = db_editor.pivot_table_proxy
-        selection = self._select_column(1, model)
         plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | series | Base"
-            assert plot_widget.canvas.axes.get_xlabel() == "t"
-            assert plot_widget.canvas.axes.get_ylabel() == "series"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["o1", "o2", "o3"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 3
-            assert list(lines[0].get_xdata(orig=True)) == [
-                numpy.datetime64("2019-07-10T13:00:00"),
-                numpy.datetime64("2019-07-10T13:20:00"),
-            ]
-            assert list(lines[0].get_ydata(orig=True)) == [2.3, 5.0]
-            assert list(lines[1].get_ydata(orig=True)) == [3.3, 4.0]
-            assert list(lines[1].get_xdata(orig=True)) == [
-                numpy.datetime64("2019-07-10T13:00:00"),
-                numpy.datetime64("2019-07-10T13:20:00"),
-            ]
-            assert list(lines[2].get_ydata(orig=True)) == [4.3, 3.0]
-            assert list(lines[2].get_xdata(orig=True)) == [
-                numpy.datetime64("2019-07-10T13:00:00"),
-                numpy.datetime64("2019-07-10T13:20:00"),
-            ]
-        finally:
-            plot_widget.deleteLater()
+        df = plot_widget.dataframe
+        if typename == "series":
+            numpy.testing.assert_array_equal(df["t"], list(chain.from_iterable(i.indexes for i in data)))
+            numpy.testing.assert_array_almost_equal(df["value"], list(chain.from_iterable(i.values for i in data)))
+        else:
+            numpy.testing.assert_array_almost_equal(df["value"], data)
 
     def test_row_filtering(self, db_map, db_mngr, db_editor):
         self._fill_pivot({"floats": [1.1, 1.2, 1.3]}, db_map, db_mngr, db_editor)
@@ -197,22 +458,15 @@ class TestPlotPivotTableSelection:
         id3 = db_map.get_entity_item(id=3)["id"]
         model.set_filter("class", {(db_map, id1), (db_map, id3)})
         selection = self._select_column(1, model)
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | floats"
-            assert plot_widget.canvas.axes.get_xlabel() == "alternative_name"
-            assert plot_widget.canvas.axes.get_ylabel() == "floats"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["o1", "o3"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 2
-            assert list(lines[0].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[0].get_ydata(orig=True)) == [1.1]
-            assert list(lines[1].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[1].get_ydata(orig=True)) == [1.3]
-        finally:
-            plot_widget.deleteLater()
+        with patched_pivot_table_selection(model, selection) as df:
+            param_name = df["parameter_name"].unique()
+            assert len(param_name) == 1
+            assert param_name == ["floats"]
+            assert list(df["alternative_name"]) == ["Base", "Base"]
+            numpy.testing.assert_array_equal(df["object_name"], ["o1", "o3"])
+
+        df = plot_pivot_table_selection(model, selection).dataframe
+        numpy.testing.assert_array_almost_equal(df["value"], [1.1, 1.3])
 
     def test_column_filtering(self, db_map, db_mngr, db_editor):
         self._fill_pivot({"floats": [1.1, 1.2, 1.3], "ints": [-3, -1, 2]}, db_map, db_mngr, db_editor)
@@ -220,81 +474,41 @@ class TestPlotPivotTableSelection:
         p_id = db_map.get_parameter_definition_item(id=2)["id"]
         model.set_filter("parameter", {(db_map, p_id)})
         selection = self._select_column(1, model)
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | ints"
-            assert plot_widget.canvas.axes.get_xlabel() == "alternative_name"
-            assert plot_widget.canvas.axes.get_ylabel() == "ints"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["o1", "o2", "o3"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 3
-            assert list(lines[0].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[0].get_ydata(orig=True)) == [-3.0]
-            assert list(lines[1].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[1].get_ydata(orig=True)) == [-1.0]
-            assert list(lines[2].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[2].get_ydata(orig=True)) == [2.0]
-        finally:
-            plot_widget.deleteLater()
+        with patched_pivot_table_selection(model, selection) as df:
+            param_name = df["parameter_name"].unique()
+            assert len(param_name) == 1
+            assert param_name == ["ints"]
+            assert list(df["alternative_name"]) == ["Base", "Base", "Base"]
+            numpy.testing.assert_array_equal(df["object_name"], ["o1", "o2", "o3"])
+
+        df = plot_pivot_table_selection(model, selection).dataframe
+        numpy.testing.assert_array_almost_equal(df["value"], [-3, -1, 2])
 
     def test_multiple_columns_selected_plots_on_two_y_axes(self, db_map, db_mngr, db_editor):
         self._fill_pivot({"ints": [-3, -1, 2], "floats": [1.1, 1.2, 1.3]}, db_map, db_mngr, db_editor)
         model = db_editor.pivot_table_proxy
         selected_indexes = [model.index(row, column) for column in range(1, 3) for row in range(2, 5)]
-        plot_widget = plot_pivot_table_selection(model, selected_indexes)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db"
-            assert plot_widget.canvas.axes.get_xlabel() == "alternative_name"
-            assert plot_widget.canvas.axes.get_ylabel() == "floats"
-            assert plot_widget.canvas.has_twinned_axes()
-            twinned = plot_widget.canvas.twinned_axes()
-            assert len(twinned) == 1
-            assert twinned[0].get_ylabel() == "ints"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["floats | o1", "floats | o2", "floats | o3", "ints | o1", "ints | o2", "ints | o3"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 3
-            for _ in range(3):
-                assert list(lines[0].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[0].get_ydata(orig=True)) == [1.1]
-            assert list(lines[1].get_ydata(orig=True)) == [1.2]
-            assert list(lines[2].get_ydata(orig=True)) == [1.3]
-            lines = twinned[0].get_lines()
-            assert len(lines) == 3
-            for _ in range(3):
-                assert list(lines[0].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[0].get_ydata(orig=True)) == [-3.0]
-            assert list(lines[1].get_ydata(orig=True)) == [-1.0]
-            assert list(lines[2].get_ydata(orig=True)) == [2.0]
-        finally:
-            plot_widget.deleteLater()
+        with patched_pivot_table_selection(model, selected_indexes) as df:
+            param_names = df["parameter_name"].unique()
+            assert len(param_names) == 2
+
+        df = plot_pivot_table_selection(model, selected_indexes).dataframe
+        for param_name, values in [("floats", [1.1, 1.2, 1.3]), ("ints", [-3, -1, 2])]:
+            subset = df[df["parameter_name"] == param_name]
+            numpy.testing.assert_array_almost_equal(subset["value"], values)
 
     def test_x_column(self, db_map, db_mngr, db_editor):
         self._fill_pivot({"a-ints": [-3, -1, 2], "b-floats": [1.1, 1.2, 1.3]}, db_map, db_mngr, db_editor)
         model = db_editor.pivot_table_proxy
         model.sourceModel().set_plot_x_column(2, True)
         selection = self._select_column(1, model)
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | a-ints | Base"
-            assert plot_widget.canvas.axes.get_xlabel() == "b-floats"
-            assert plot_widget.canvas.axes.get_ylabel() == "a-ints"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["o1", "o2", "o3"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 3
-            assert list(lines[0].get_xdata(orig=True)) == [1.1]
-            assert list(lines[0].get_ydata(orig=True)) == [-3.0]
-            assert list(lines[1].get_xdata(orig=True)) == [1.2]
-            assert list(lines[1].get_ydata(orig=True)) == [-1.0]
-            assert list(lines[2].get_xdata(orig=True)) == [1.3]
-            assert list(lines[2].get_ydata(orig=True)) == [2.0]
-        finally:
-            plot_widget.deleteLater()
+        with patched_pivot_table_selection(model, selection) as df:
+            param_name = df["parameter_name"].unique()
+            assert len(param_name) == 1
+            assert param_name == ["a-ints"]
+
+        df = plot_pivot_table_selection(model, selection).dataframe
+        numpy.testing.assert_array_almost_equal(df["value"], [-3, -1, 2])
 
     def test_hidden_x_column_should_disable_it(self, db_map, db_mngr, db_editor):
         self._fill_pivot({"a-ints": [-3, -1, 2], "b-floats": [1.1, 1.2, 1.3]}, db_map, db_mngr, db_editor)
@@ -303,137 +517,96 @@ class TestPlotPivotTableSelection:
         p_id = db_map.get_parameter_definition_item(id=1)["id"]
         model.set_filter("parameter", {(db_map, p_id)})
         selection = self._select_column(1, model)
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | a-ints"
-            assert plot_widget.canvas.axes.get_xlabel() == "alternative_name"
-            assert plot_widget.canvas.axes.get_ylabel() == "a-ints"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["o1", "o2", "o3"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 3
-            assert list(lines[0].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[0].get_ydata(orig=True)) == [-3.0]
-            assert list(lines[1].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[1].get_ydata(orig=True)) == [-1.0]
-            assert list(lines[2].get_xdata(orig=True)) == ["Base"]
-            assert list(lines[2].get_ydata(orig=True)) == [2.0]
-        finally:
-            plot_widget.deleteLater()
+        with patched_pivot_table_selection(model, selection) as df:
+            param_name = df["parameter_name"].unique()
+            assert len(param_name) == 1
+            assert param_name == ["a-ints"]
 
-    def test_add_to_existing_plot(self, db_map, db_mngr, db_editor):
-        ts1 = TimeSeriesVariableResolution(["2019-07-10T13:00", "2019-07-10T13:20"], [2.3, 5.0], False, False)
-        ts2 = TimeSeriesFixedResolution("2019-07-10T13:00", "20m", [3.3, 4.0], False, False)
-        self._fill_pivot({"series": [ts1, ts2]}, db_map, db_mngr, db_editor)
-        model = db_editor.pivot_table_proxy
-        first_data_row = model.sourceModel().headerRowCount()
-        selection = [model.index(first_data_row, 1)]
-        plot_widget = plot_pivot_table_selection(model, selection)
-        selection = [model.index(first_data_row + 1, 1)]
-        plot_pivot_table_selection(model, selection, plot_widget)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | series | Base"
-            assert plot_widget.canvas.axes.get_xlabel() == "t"
-            assert plot_widget.canvas.axes.get_ylabel() == "series"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["o1", "o2"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 2
-            assert list(lines[0].get_xdata(orig=True)) == [
-                numpy.datetime64("2019-07-10T13:00:00"),
-                numpy.datetime64("2019-07-10T13:20:00"),
-            ]
-            assert list(lines[0].get_ydata(orig=True)) == [2.3, 5.0]
-            assert list(lines[1].get_xdata(orig=True)) == [
-                numpy.datetime64("2019-07-10T13:00:00"),
-                numpy.datetime64("2019-07-10T13:20:00"),
-            ]
-            assert list(lines[1].get_ydata(orig=True)) == [3.3, 4.0]
-        finally:
-            plot_widget.deleteLater()
+        df = plot_pivot_table_selection(model, selection).dataframe
+        numpy.testing.assert_array_almost_equal(df["value"], [-3, -1, 2])
 
-    def test_incompatible_data_types_on_existing_plot_raises(self, db_map, db_mngr, db_editor):
-        ts1 = TimeSeriesVariableResolution(["2019-07-10T13:00", "2019-07-10T13:20"], [2.3, 5.0], False, False)
-        self._fill_pivot({"series": [ts1], "floats": [1.1, 1.2, 1.3]}, db_map, db_mngr, db_editor)
-        model = db_editor.pivot_table_proxy
-        first_data_row = model.sourceModel().headerRowCount()
-        selection = [model.index(first_data_row, 1)]
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            with pytest.raises(PlottingError):
-                selection = self._select_column(2, model)
-                plot_pivot_table_selection(model, selection, plot_widget)
-        finally:
-            plot_widget.deleteLater()
-
-    def test_simple_map(self, db_map, db_mngr, db_editor):
-        """Test that a selection containing a single plain number gets plotted."""
-        self._fill_pivot({"maps": [Map(["a", "b"], [-1.1, -2.2])]}, db_map, db_mngr, db_editor)
-        model = db_editor.pivot_table_proxy
-        selection = [model.index(2, 1)]
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | maps | o1 | Base"
-            assert plot_widget.canvas.axes.get_xlabel() == "x"
-            assert plot_widget.canvas.axes.get_ylabel() == "maps"
-            assert plot_widget.canvas.legend_axes.get_legend() is None
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 1
-            assert list(lines[0].get_xdata(orig=True)) == ["a", "b"]
-            assert list(lines[0].get_ydata(orig=True)) == [-1.1, -2.2]
-        finally:
-            plot_widget.deleteLater()
-
-    def test_nested_map(self, db_map, db_mngr, db_editor):
-        """Test that a selection containing a single plain number gets plotted."""
-        self._fill_pivot(
-            {
-                "maps": [
+    @pytest.mark.parametrize(
+        "typename, ncols, data",
+        [
+            ("maps", 2, [Map(["a", "b"], [-1.1, -2.2])]),
+            (
+                "nested_maps",
+                3,
+                [
                     Map(
                         ["a", "b"],
                         [
-                            Map([DateTime("2020-11-13T11:00"), DateTime("2020-11-13T12:00")], [-1.1, -2.2]),
-                            Map([DateTime("2020-11-13T11:00"), DateTime("2020-11-13T12:00")], [-3.3, -4.4]),
+                            Map(
+                                [DateTime("2020-11-13T11:00"), DateTime("2020-11-13T12:00")],
+                                [-1.1, -2.2],
+                                index_name="t",
+                            ),
+                            Map(
+                                [DateTime("2020-11-13T11:00"), DateTime("2020-11-13T12:00")],
+                                [-3.3, -4.4],
+                                index_name="t",
+                            ),
                         ],
+                        index_name="x",
                     )
-                ]
-            },
-            db_map,
-            db_mngr,
-            db_editor,
-        )
+                ],
+            ),
+            (
+                "nested_maps_w_ts",
+                4,
+                [
+                    Map(
+                        ["a", "b"],
+                        [
+                            Map(
+                                ["p", "q"],
+                                [
+                                    TimeSeriesVariableResolution(
+                                        ["2020-11-13T11:00", "2020-11-13T12:00"], [-1.1, -2.2], False, False
+                                    ),
+                                    TimeSeriesVariableResolution(
+                                        ["2020-11-13T12:00", "2020-11-13T13:00"], [-3.3, -4.4], False, False
+                                    ),
+                                ],
+                                index_name="j",
+                            ),
+                            Map(
+                                ["p", "q"],
+                                [
+                                    TimeSeriesVariableResolution(
+                                        ["2020-11-13T11:00", "2020-11-13T12:00"], [-5.5, -6.6], False, False
+                                    ),
+                                    TimeSeriesVariableResolution(
+                                        ["2020-11-13T12:00", "2020-11-13T13:00"], [-7.7, -8.8], False, False
+                                    ),
+                                ],
+                                index_name="j",
+                            ),
+                        ],
+                        index_name="i",
+                    )
+                ],
+            ),
+        ],
+    )
+    def test_maps(self, typename: str, ncols: int, data: list, db_map, db_mngr, db_editor):
+        """Test that a selection containing a single plain number gets plotted."""
+        self._fill_pivot({typename: data}, db_map, db_mngr, db_editor)
         model = db_editor.pivot_table_proxy
         selection = [model.index(2, 1)]
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | maps | o1 | Base"
-            assert plot_widget.canvas.axes.get_xlabel() == "x"
-            assert plot_widget.canvas.axes.get_ylabel() == "maps"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == ["a", "b"]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 2
-            assert list(lines[0].get_xdata(orig=True)) == [
-                numpy.datetime64("2020-11-13T11:00:00"),
-                numpy.datetime64("2020-11-13T12:00:00"),
-            ]
-            assert list(lines[0].get_ydata(orig=True)) == [-1.1, -2.2]
-            assert list(lines[1].get_xdata(orig=True)) == [
-                numpy.datetime64("2020-11-13T11:00:00"),
-                numpy.datetime64("2020-11-13T12:00:00"),
-            ]
-            assert list(lines[1].get_ydata(orig=True)) == [-3.3, -4.4]
-        finally:
-            plot_widget.deleteLater()
+        df = plot_pivot_table_selection(model, selection).dataframe
+        _, rows = _flatten(data[0], top=True, drop_array_index=True)
+        columns = [col for col in zip(*rows)]
+        for n in range(ncols, 1, -1):
+            numpy.testing.assert_array_equal(df.iloc[:, -n], columns[-n])
+        numpy.testing.assert_array_almost_equal(df["value"], columns[-1])
 
-    def test_nested_map_containing_time_series(self, db_map, db_mngr, db_editor):
-        """Test that a selection containing a single plain number gets plotted."""
-        self._fill_pivot(
-            {
-                "maps": [
+    @pytest.mark.parametrize(
+        "typename, data",
+        [
+            (
+                "nested_maps_w_ts",
+                [
                     Map(
                         ["a", "b"],
                         [
@@ -461,496 +634,68 @@ class TestPlotPivotTableSelection:
                             ),
                         ],
                     )
-                ]
-            },
-            db_map,
-            db_mngr,
-            db_editor,
-        )
+                ],
+            )
+        ],
+    )
+    def test_deduplicate_columns(self, typename: str, data: list, db_map, db_mngr, db_editor):
+        self._fill_pivot({typename: data}, db_map, db_mngr, db_editor)
         model = db_editor.pivot_table_proxy
         selection = [model.index(2, 1)]
-        plot_widget = plot_pivot_table_selection(model, selection)
-        try:
-            assert plot_widget.canvas.axes.get_title() == "TestPlotPivotTableSelection_db | maps | o1 | Base"
-            assert plot_widget.canvas.axes.get_xlabel() == "t"
-            assert plot_widget.canvas.axes.get_ylabel() == "maps"
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-            assert legend_texts == [
-                "a | 2020-11-13T11:00:00",
-                "a | 2020-11-13T12:00:00",
-                "b | 2020-11-13T11:00:00",
-                "b | 2020-11-13T12:00:00",
-            ]
-            lines = plot_widget.canvas.axes.get_lines()
-            assert len(lines) == 4
-            assert list(lines[0].get_xdata(orig=True)) == [
-                numpy.datetime64("2020-11-13T11:00:00"),
-                numpy.datetime64("2020-11-13T12:00:00"),
-            ]
-            assert list(lines[0].get_ydata(orig=True)) == [-1.1, -2.2]
-            assert list(lines[1].get_xdata(orig=True)) == [
-                numpy.datetime64("2020-11-13T12:00:00"),
-                numpy.datetime64("2020-11-13T13:00:00"),
-            ]
-            assert list(lines[1].get_ydata(orig=True)) == [-3.3, -4.4]
-            assert list(lines[2].get_xdata(orig=True)) == [
-                numpy.datetime64("2020-11-13T11:00:00"),
-                numpy.datetime64("2020-11-13T12:00:00"),
-            ]
-            assert list(lines[2].get_ydata(orig=True)) == [-5.5, -6.6]
-            assert list(lines[3].get_xdata(orig=True)) == [
-                numpy.datetime64("2020-11-13T12:00:00"),
-                numpy.datetime64("2020-11-13T13:00:00"),
-            ]
-            assert list(lines[3].get_ydata(orig=True)) == [-7.7, -8.8]
-        finally:
-            plot_widget.deleteLater()
-
-
-class TestConvertIndexedValueToTree(unittest.TestCase):
-    def test_time_pattern(self):
-        pattern = TimePattern(["D1-3", "D4-7"], [1.1, 2.2], index_name="weekdays")
-        node = convert_indexed_value_to_tree(pattern)
-        self.assertEqual(node.label, "weekdays")
-        self.assertEqual(node.content, {"D1-3": 1.1, "D4-7": 2.2})
-
-    def test_time_series_fixed_resolution(self):
-        time_series = TimeSeriesFixedResolution(
-            "2022-09-26T09:00", "3h", [1.1, 2.2], False, False, index_name="my_index"
-        )
-        node = convert_indexed_value_to_tree(time_series)
-        self.assertEqual(node.label, "my_index")
-        self.assertEqual(
-            node.content, {numpy.datetime64("2022-09-26T09:00:00"): 1.1, numpy.datetime64("2022-09-26T12:00:00"): 2.2}
-        )
-
-    def test_time_series_variable_resolution(self):
-        time_series = TimeSeriesVariableResolution(
-            ["2022-09-26T09:00", "2022-09-26T12:00"], [1.1, 2.2], False, False, index_name="my_index"
-        )
-        node = convert_indexed_value_to_tree(time_series)
-        self.assertEqual(node.label, "my_index")
-        self.assertEqual(
-            node.content, {numpy.datetime64("2022-09-26T09:00:00"): 1.1, numpy.datetime64("2022-09-26T12:00:00"): 2.2}
-        )
-
-    def test_array(self):
-        array = Array([1.1, 2.2], index_name="my_zero_based_index")
-        node = convert_indexed_value_to_tree(array)
-        self.assertEqual(node.label, "my_zero_based_index")
-        self.assertEqual(node.content, {0: 1.1, 1: 2.2})
-
-    def test_map_1d(self):
-        map_value = Map(["a", "b"], [1.1, 2.2], index_name="root_index")
-        node = convert_indexed_value_to_tree(map_value)
-        self.assertEqual(node.label, "root_index")
-        self.assertEqual(node.content, {"a": 1.1, "b": 2.2})
-
-    def test_map_2d(self):
-        map1 = Map([1, 2], [1.1, 2.2], index_name="map1_index")
-        map2 = Map([3, 4], [3.3, 4.4], index_name="map2_index")
-        map_value = Map(["a", "b"], [map1, map2], index_name="root_index")
-        node = convert_indexed_value_to_tree(map_value)
-        self.assertEqual(node.label, "root_index")
-        expected_map1_tree = TreeNode("map1_index")
-        expected_map1_tree.content = {1: 1.1, 2: 2.2}
-        expected_map2_tree = TreeNode("map2_index")
-        expected_map2_tree.content = {3: 3.3, 4: 4.4}
-        self.assertEqual(node.content, {"a": expected_map1_tree, "b": expected_map2_tree})
-
-    def test_map_mixed_dimensions(self):
-        map1 = Map([1, 2], [1.1, 2.2], index_name="map1_index")
-        map_value = Map(["a", "b"], [map1, 3.3], index_name="root_index")
-        node = convert_indexed_value_to_tree(map_value)
-        self.assertEqual(node.label, "root_index")
-        expected_map1_tree = TreeNode("map1_index")
-        expected_map1_tree.content = {1: 1.1, 2: 2.2}
-        self.assertEqual(node.content, {"a": expected_map1_tree, "b": 3.3})
-
-
-class TestTurnNodesToXYData(unittest.TestCase):
-    def test_shallow_tree(self):
-        node = TreeNode("my_index")
-        node.content = {1: 1.1, 2: 2.2}
-        xy_data = list(turn_node_to_xy_data(node, None))
-        expected = [XYData([1, 2], [1.1, 2.2], IndexName("my_index", 0), "", [], [])]
-        self.assertEqual(xy_data, expected)
-
-    def test_one_index_deep_tree(self):
-        node1 = TreeNode("index_1")
-        node1.content = {1: 1.1, 2: 2.2}
-        node2 = TreeNode("index_2")
-        node2.content = {3: 3.3, 4: 4.4}
-        root = TreeNode("root_index")
-        root.content = {"a": node1, "b": node2}
-        xy_data = list(turn_node_to_xy_data(root, None))
-        expected = [
-            XYData([1, 2], [1.1, 2.2], IndexName("index_1", 1), "", ["a"], [IndexName("root_index", 0)]),
-            XYData([3, 4], [3.3, 4.4], IndexName("index_2", 1), "", ["b"], [IndexName("root_index", 0)]),
-        ]
-        self.assertEqual(xy_data, expected)
-
-    def test_variable_depth_tree(self):
-        node1 = TreeNode("index_1")
-        node1.content = {1: 1.1, 2: 2.2}
-        root = TreeNode("root_index")
-        root.content = {"a": node1, 3: 3.3, 4: 4.4}
-        xy_data = list(turn_node_to_xy_data(root, None))
-        expected = [
-            XYData([1, 2], [1.1, 2.2], IndexName("index_1", 1), "", ["a"], [IndexName("root_index", 0)]),
-            XYData([3, 4], [3.3, 4.4], IndexName("root_index", 0), "", [], []),
-        ]
-        self.assertEqual(xy_data, expected)
-
-    def test_take_index_as_y_label(self):
-        node1 = TreeNode("index_1")
-        node1.content = {1: 1.1, 2: 2.2}
-        node2 = TreeNode("index_2")
-        node2.content = {3: 3.3, 4: 4.4}
-        node3 = TreeNode("index_3")
-        node3.content = {5: 5.5, 6: 6.6}
-        label_node1 = TreeNode("Y label 1")
-        label_node1.content = {"to the top": node1, "upwards": node2}
-        label_node2 = TreeNode("Y label 2")
-        label_node2.content = {"ascent": node3}
-        root = TreeNode("root_index")
-        root.content = {"a": label_node1, "b": label_node2}
-        xy_data = list(turn_node_to_xy_data(root, 1))
-        expected = [
-            XYData(
-                [1, 2],
-                [1.1, 2.2],
-                IndexName("index_1", 2),
-                "to the top",
-                ["a", "to the top"],
-                [IndexName("root_index", 0), IndexName("Y label 1", 1)],
-            ),
-            XYData(
-                [3, 4],
-                [3.3, 4.4],
-                IndexName("index_2", 2),
-                "upwards",
-                ["a", "upwards"],
-                [IndexName("root_index", 0), IndexName("Y label 1", 1)],
-            ),
-            XYData(
-                [5, 6],
-                [5.5, 6.6],
-                IndexName("index_3", 2),
-                "ascent",
-                ["b", "ascent"],
-                [IndexName("root_index", 0), IndexName("Y label 2", 1)],
-            ),
-        ]
-        self.assertEqual(xy_data, expected)
-
-
-class TestReduceIndexes(unittest.TestCase):
-    def test_single_shallow_xy_data(self):
-        data = [XYData([1, 2], [1.1, 2.2], IndexName("my_index", 0), "", [], [])]
-        reduced_data, common_indexes = reduce_indexes(data)
-        expected = [XYData([1, 2], [1.1, 2.2], IndexName("my_index", 0), "", [], [])]
-        self.assertEqual(reduced_data, expected)
-        self.assertEqual(common_indexes, [])
-
-    def test_all_indexes_shared(self):
-        data = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index_1", 1), "", ["my_index"], [IndexName("index name", 0)]),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index_2", 1), "", ["my_index"], [IndexName("index name", 0)]),
-        ]
-        reduced_data, common_indexes = reduce_indexes(data)
-        expected = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index_1", 1), "", [], []),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index_2", 1), "", [], []),
-        ]
-        self.assertEqual(reduced_data, expected)
-        self.assertEqual(common_indexes, ["my_index"])
-
-    def test_uneven_depth(self):
-        data = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index_1", 1), "", ["shared_1"], [IndexName("shared index", 0)]),
-            XYData(
-                [3, 4],
-                [3.3, 4.4],
-                IndexName("x_index_2", 2),
-                "",
-                ["shared_1", "extra"],
-                [IndexName("shared index", 0), IndexName("goes deeper", 1)],
-            ),
-        ]
-        reduced_data, common_indexes = reduce_indexes(data)
-        expected = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index_1", 1), "", [], []),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index_2", 2), "", ["extra"], [IndexName("goes deeper", 1)]),
-        ]
-        self.assertEqual(reduced_data, expected)
-        self.assertEqual(common_indexes, ["shared_1"])
-
-    def test_first_index_not_shared(self):
-        data = [
-            XYData(
-                [1, 2],
-                [1.1, 2.2],
-                IndexName("x_index_1", 2),
-                "",
-                ["different_1", "shared"],
-                [IndexName("my_index_1", 0), IndexName("shared index", 1)],
-            ),
-            XYData(
-                [3, 4],
-                [3.3, 4.4],
-                IndexName("x_index_2", 2),
-                "",
-                ["different_2", "shared"],
-                [IndexName("my_index_2", 0), IndexName("shared index", 1)],
-            ),
-        ]
-        reduced_data, common_indexes = reduce_indexes(data)
-        expected = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index_1", 2), "", ["different_1"], [IndexName("my_index_1", 0)]),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index_2", 2), "", ["different_2"], [IndexName("my_index_2", 0)]),
-        ]
-        self.assertEqual(reduced_data, expected)
-        self.assertEqual(common_indexes, ["shared"])
-
-
-class TestCombineDataWithSameIndexes(unittest.TestCase):
-    def test_not_combined_due_to_different_x_labels(self):
-        data = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index_1", 0), "", [], []),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index_2", 0), "", [], []),
-        ]
-        combined = combine_data_with_same_indexes(data)
-        expected = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index_1", 0), "", [], []),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index_2", 0), "", [], []),
-        ]
-        self.assertEqual(combined, expected)
-
-    def test_not_combined_due_to_different_indexes(self):
-        data = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index", 1), "", ["index_1"], [IndexName("index name", 0)]),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index", 1), "", ["index_2"], [IndexName("index name", 0)]),
-        ]
-        combined = combine_data_with_same_indexes(data)
-        expected = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index", 1), "", ["index_1"], [IndexName("index name", 0)]),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index", 1), "", ["index_2"], [IndexName("index name", 0)]),
-        ]
-        self.assertEqual(combined, expected)
-
-    def test_same_x_axes_combined(self):
-        data = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index", 0), "", [], []),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index", 0), "", [], []),
-        ]
-        combined = combine_data_with_same_indexes(data)
-        expected = [XYData([1, 2, 3, 4], [1.1, 2.2, 3.3, 4.4], IndexName("x_index", 0), "", [], [])]
-        self.assertEqual(combined, expected)
-
-    def test_all_same_indexes_combined(self):
-        data = [
-            XYData([1, 2], [1.1, 2.2], IndexName("x_index", 1), "", ["index_1"], [IndexName("index name", 0)]),
-            XYData([3, 4], [3.3, 4.4], IndexName("x_index", 1), "", ["index_1"], [IndexName("index name", 0)]),
-        ]
-        combined = combine_data_with_same_indexes(data)
-        expected = [
-            XYData(
-                [1, 2, 3, 4],
-                [1.1, 2.2, 3.3, 4.4],
-                IndexName("x_index", 1),
-                "",
-                ["index_1"],
-                [IndexName("index name", 0)],
-            )
-        ]
-        self.assertEqual(combined, expected)
+        with patched_pivot_table_selection(model, selection) as df:
+            numpy.testing.assert_array_equal(df.columns[-4:], ["x_0", "x_1", "t", "value"])
 
 
 class TestPlotData(TestCaseWithQApplication):
+    @staticmethod
+    def _html(plot_widget) -> str:
+        return plot_widget.html_path.read_text(encoding="utf8")
+
     def test_nothing_to_plot(self):
         plot_widget = plot_data([])
-        self.assertEqual(len(plot_widget.canvas.axes.lines), 0)
+        assert plot_widget
 
     def test_single_plot(self):
-        data = [XYData([-11, -22], [1.1, 2.2], IndexName("x_index", 1), "y", ["index_1"], [IndexName("index name", 0)])]
-        plot_widget = plot_data(data)
-        lines = plot_widget.canvas.axes.lines
-        self.assertEqual(plot_widget.canvas.axes.get_title(), "index_1")
-        self.assertEqual(plot_widget.canvas.axes.get_xlabel(), "x_index", 1)
-        self.assertEqual(plot_widget.canvas.axes.get_ylabel(), "y")
-        self.assertIsNone(plot_widget.canvas.legend_axes.get_legend())
-        self.assertEqual(len(lines), 1)
-        self.assertEqual(list(lines[0].get_xdata(orig=True)), [-11, -22])
-        self.assertEqual(list(lines[0].get_ydata(orig=True)), [1.1, 2.2])
+        df = pd.DataFrame(
+            {
+                "index name": ["index_1", "index_1"],
+                "x_index": [-11, -22],
+                "y": [1.1, 2.2],
+            }
+        )
+        plot_widget = plot_data([df])
+        expected = pd.DataFrame({"x_index": [-11, -22], "y": [1.1, 2.2]})
+        pd.testing.assert_frame_equal(plot_widget.dataframe, expected)
+        html = self._html(plot_widget)
+        self.assertIn("index name=index_1", html)
+        self.assertIn("x_index", html)
+        self.assertIn("y", html)
 
     def test_two_plots_with_shared_and_individual_indexes(self):
-        data = [XYData([-11, -22], [1.1, 2.2], IndexName("x_index", 1), "y", ["index_1"], [IndexName("index name", 0)])]
-        plot_widget = plot_data(data)
-        lines = plot_widget.canvas.axes.lines
-        self.assertEqual(plot_widget.canvas.axes.get_title(), "index_1")
-        self.assertEqual(plot_widget.canvas.axes.get_xlabel(), "x_index")
-        self.assertEqual(plot_widget.canvas.axes.get_ylabel(), "y")
-        self.assertIsNone(plot_widget.canvas.legend_axes.get_legend())
-        self.assertEqual(len(lines), 1)
-        self.assertEqual(list(lines[0].get_xdata(orig=True)), [-11, -22])
-        self.assertEqual(list(lines[0].get_ydata(orig=True)), [1.1, 2.2])
+        df1 = pd.DataFrame(
+            {
+                "index name": ["index_1", "index_1"],
+                "x_index": [-11, -22],
+                "y": [1.1, 2.2],
+            }
+        )
+        df2 = pd.DataFrame(
+            {
+                "index name": ["index_2", "index_2"],
+                "x_index": [-11, -22],
+                "y": [3.3, 4.4],
+            }
+        )
+        plot_widget = plot_data([df1, df2])
+        pd.testing.assert_frame_equal(plot_widget.dataframe, pd.concat([df1, df2], axis=0))
 
     def test_two_time_series_plots(self):
-        data = [
-            XYData(
-                [numpy.datetime64("2022-11-18T16:00:00"), numpy.datetime64("2022-11-18T17:00:00")],
-                [1.1, 2.2],
-                IndexName("time", 1),
-                "y",
-                ["index_1"],
-                [IndexName("index name", 0)],
-            ),
-            XYData(
-                [numpy.datetime64("2022-11-18T16:00:00"), numpy.datetime64("2022-11-18T17:00:00")],
-                [3.3, 4.4],
-                IndexName("time", 1),
-                "y",
-                ["index_2"],
-                [IndexName("index name", 0)],
-            ),
-        ]
-        plot_widget = plot_data(data)
-        self.assertFalse(plot_widget.canvas.has_twinned_axes())
-        self.assertEqual(plot_widget.canvas.axes.get_title(), "")
-        self.assertEqual(plot_widget.canvas.axes.get_xlabel(), "time")
-        self.assertEqual(plot_widget.canvas.axes.get_ylabel(), "y")
-        legend = plot_widget.canvas.legend_axes.get_legend()
-        legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-        self.assertEqual(legend_texts, ["index_1", "index_2"])
-        lines = plot_widget.canvas.axes.lines
-        self.assertEqual(len(lines), 2)
-        expected_x = [numpy.datetime64("2022-11-18T16:00:00"), numpy.datetime64("2022-11-18T17:00:00")]
-        self.assertEqual(list(lines[0].get_xdata(orig=True)), expected_x)
-        self.assertEqual(list(lines[0].get_ydata(orig=True)), [1.1, 2.2])
-        self.assertEqual(list(lines[1].get_xdata(orig=True)), expected_x)
-        self.assertEqual(list(lines[1].get_ydata(orig=True)), [3.3, 4.4])
-
-    def test_we_find_unsqueezed_index_no_matter_what(self):
-        data = [
-            XYData(
-                x=["t1", "t2"],
-                y=[13.0, 7.0],
-                x_label=IndexName("x", 1),
-                y_label="y",
-                data_index=["A1"],
-                index_names=[IndexName("idx", 0)],
-            ),
-            XYData(
-                x=["B1", "B2"], y=[-13.0, -7.0], x_label=IndexName("x", 1), y_label="y", data_index=[], index_names=[]
-            ),
-        ]
-        plot_widget = plot_data(data)
-        self.assertEqual(plot_widget.canvas.axes.get_title(), "")
-        self.assertEqual(plot_widget.canvas.axes.get_xlabel(), "x")
-        self.assertEqual(plot_widget.canvas.axes.get_ylabel(), "y")
-        legend = plot_widget.canvas.legend_axes.get_legend()
-        legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-        self.assertEqual(legend_texts, ["<root> | A1", "<root>"])
-        lines = plot_widget.canvas.axes.lines
-        self.assertEqual(len(lines), 2)
-        self.assertEqual(list(lines[0].get_xdata(orig=True)), ["t1", "t2"])
-        self.assertEqual(list(lines[0].get_ydata(orig=True)), [13.0, 7.0])
-        self.assertEqual(list(lines[1].get_xdata(orig=True)), ["B1", "B2"])
-        self.assertEqual(list(lines[1].get_ydata(orig=True)), [-13.0, -7.0])
-
-    def test_y_axis_is_not_labeled_when_more_than_two_labels_are_possible(self):
-        data = [
-            XYData(
-                x=["t1", "t2"],
-                y=[1.1, 2.2],
-                x_label=IndexName("x", 1),
-                y_label="y",
-                data_index=["A1"],
-                index_names=[IndexName("idx", 0)],
-            ),
-            XYData(
-                x=["t1", "t2"],
-                y=[3.3, 4.4],
-                x_label=IndexName("x", 1),
-                y_label="z",
-                data_index=["B1", "b1"],
-                index_names=[IndexName("jdx", 0), IndexName("kdx", 1)],
-            ),
-            XYData(x=["t1", "t2"], y=[5.5, 6.6], x_label=IndexName("x", 0), y_label="a", data_index=[], index_names=[]),
-        ]
-        plot_widget = plot_data(data)
-        self.assertFalse(plot_widget.canvas.has_twinned_axes())
-        self.assertEqual(plot_widget.canvas.axes.get_title(), "")
-        self.assertEqual(plot_widget.canvas.axes.get_xlabel(), "x")
-        self.assertEqual(plot_widget.canvas.axes.get_ylabel(), "")
-        legend = plot_widget.canvas.legend_axes.get_legend()
-        legend_texts = [text_patch.get_text() for text_patch in legend.get_texts()]
-        self.assertEqual(legend_texts, ["<root> | A1", "<root> | B1 | b1", "<root>"])
-        lines = plot_widget.canvas.axes.lines
-        self.assertEqual(len(lines), 3)
-        self.assertEqual(list(lines[0].get_xdata(orig=True)), ["t1", "t2"])
-        self.assertEqual(list(lines[0].get_ydata(orig=True)), [1.1, 2.2])
-        self.assertEqual(list(lines[1].get_xdata(orig=True)), ["t1", "t2"])
-        self.assertEqual(list(lines[1].get_ydata(orig=True)), [3.3, 4.4])
-        self.assertEqual(list(lines[2].get_xdata(orig=True)), ["t1", "t2"])
-        self.assertEqual(list(lines[2].get_ydata(orig=True)), [5.5, 6.6])
-
-    def test_legend_placement_below_threshold(self):
-        data = [
-            XYData(x=["x"], y=[1.0], x_label=IndexName("x", 0), y_label="", data_index=[], index_names=[])
-            for _ in range(LEGEND_PLACEMENT_THRESHOLD - 1)
-        ]
-        plot_widget = plot_data(data)
-        self.assertEqual(
-            repr(plot_widget.canvas.legend_axes.get_gridspec()), repr(GridSpec(2, 1, height_ratios=[1, 0]))
-        )
-
-    def test_legend_placement_above_threshold(self):
-        data = [
-            XYData(x=["x"], y=[1.0], x_label=IndexName("x", 0), y_label="", data_index=[], index_names=[])
-            for _ in range(LEGEND_PLACEMENT_THRESHOLD)
-        ]
-        plot_widget = plot_data(data)
-        self.assertEqual(repr(plot_widget.canvas.legend_axes.get_gridspec()), repr(GridSpec(1, 2, width_ratios=[1, 0])))
-
-
-class TestRaiseIfIncompatibleX(unittest.TestCase):
-    def test_data_with_numeric_and_string_x_data_raises(self):
-        data_list = [
-            XYData(
-                x=[1.0, 2.0, 3.0],
-                y=[5.0, 2.0, -1.0],
-                x_label=IndexName("x", 0),
-                y_label="",
-                data_index=["1d_map"],
-                index_names=[IndexName("parameter_name", 0)],
-            ),
-            XYData(
-                x=["t1", "t2"],
-                y=[13.0, 7.0],
-                x_label=IndexName("x", 2),
-                y_label="",
-                data_index=["uneven_map", "A1"],
-                index_names=[IndexName("parameter_name", 0), IndexName("x", 1)],
-            ),
-        ]
-        self.assertRaises(PlottingError, raise_if_incompatible_x, data_list)
-
-
-class TestAddRowToException(unittest.TestCase):
-    def test_exception_message_formatted_correctly(self):
-        row = 23
-
-        def display_row(r):
-            self.assertEqual(r, row)
-            return 99
-
-        with self.assertRaises(PlottingError) as context_manager:
-            with add_row_to_exception(row, display_row):
-                raise PlottingError("detailed error message")
-        self.assertEqual(str(context_manager.exception), "Failed to plot row 99: detailed error message")
+        t0 = numpy.datetime64("2022-11-18T16:00:00")
+        t1 = numpy.datetime64("2022-11-18T17:00:00")
+        df1 = pd.DataFrame({"index name": ["index_1", "index_1"], "time": [t0, t1], "y": [1.1, 2.2]})
+        df2 = pd.DataFrame({"index name": ["index_2", "index_2"], "time": [t0, t1], "y": [3.3, 4.4]})
+        plot_widget = plot_data([df1, df2])
+        pd.testing.assert_frame_equal(plot_widget.dataframe, pd.concat([df1, df2], axis=0))
 
 
 class MultiSignalWaiter(QObject):

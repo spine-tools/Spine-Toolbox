@@ -16,7 +16,13 @@ from PySide6.QtWidgets import QApplication, QWidget
 import pytest
 from spinedb_api.helpers import sqlite_url_string
 from spinetoolbox.spine_db_editor.widgets.spine_db_editor import SpineDBEditor
-from tests.mock_helpers import MockSpineDBManager, clean_up_toolbox, create_toolboxui, create_toolboxui_with_project
+from tests.mock_helpers import (
+    MockSpineDBManager,
+    clean_up_toolbox,
+    create_toolboxui,
+    create_toolboxui_with_project,
+    quit_qapplication,
+)
 
 
 @pytest.fixture(scope="module")
@@ -25,8 +31,7 @@ def application():
         QApplication()
     application_instance = QApplication.instance()
     yield application_instance
-    QTimer.singleShot(0, lambda: application_instance.quit())
-    application_instance.exec()
+    quit_qapplication(application_instance)
 
 
 @pytest.fixture
