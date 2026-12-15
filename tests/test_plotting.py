@@ -14,7 +14,9 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+import hashlib
 from itertools import chain
+import json
 from typing import cast
 from unittest.mock import patch
 import numpy
@@ -32,6 +34,7 @@ from spinedb_api import (
     to_database,
 )
 from spinetoolbox.plotting import (
+    CUSTOM_MODELS,
     PlottingError,
     _flatten,
     check_columns,
@@ -288,6 +291,32 @@ def test_get_resource():
     content = get_resource("download_action_cb.js")
     expected = open("spinetoolbox/plotting_resources/download_action_cb.js").read()
     assert content == expected
+
+
+def test_precompiled_models_are_up_to_date():
+    """The shipped precompiled models must match their source, or end users get stale code."""
+    from bokeh.util.compiler import CustomModel
+
+    compiled = json.loads(get_resource("compiled_models.json"))
+    for model_cls in CUSTOM_MODELS:
+        model = CustomModel(model_cls)
+        source_hash = hashlib.sha256(model.implementation.code.encode("utf-8")).hexdigest()
+        assert (
+            compiled[model.full_name]["source_hash"] == source_hash
+        ), f"{model.full_name} is stale; run bin/build_bokeh_resources.py"
+
+
+def test_precompiled_models_do_not_need_nodejs(monkeypatch):
+    from bokeh.util import compiler
+
+    def _no_nodejs():
+        raise RuntimeError("bokeh unexpectedly tried to use nodejs")
+
+    monkeypatch.setattr(compiler, "_detect_nodejs", _no_nodejs)
+    monkeypatch.setattr(compiler, "_nodejs", None)
+    compiler._bundle_cache.clear()
+    bundle = compiler.bundle_models(list(CUSTOM_MODELS))
+    assert "register_models" in bundle
 
 
 def plot_data_passthrough(dfs: list[pd.DataFrame], _ignored_widget) -> pd.DataFrame:

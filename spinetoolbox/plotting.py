@@ -18,6 +18,7 @@ import datetime
 import functools
 from importlib import resources
 from itertools import starmap
+import json
 from operator import attrgetter, methodcaller
 import re
 from typing import TYPE_CHECKING, Iterable, Literal, NamedTuple, Sequence, TypeVar
@@ -41,7 +42,7 @@ from bokeh.models import (
 from bokeh.palettes import TolRainbow
 from bokeh.plotting import figure
 from bokeh.resources import INLINE
-from bokeh.util.compiler import TypeScript
+from bokeh.util.compiler import AttrDict, CustomModel, get_cache_hook, set_cache_hook
 import numpy as np
 import pandas as pd
 from PySide6.QtCore import QSize
@@ -445,6 +446,32 @@ class NamedCustomAction(CustomAction):
         default="Custom Action",
         help="Label shown in the right-click context menu for this tool",
     )
+
+
+#: Custom models whose implementations are precompiled into ``compiled_models.json``.
+CUSTOM_MODELS = (NamedCustomAction,)
+
+
+def _load_compiled_models() -> dict:
+    """Return the precompiled custom model implementations, or an empty dict when none are shipped."""
+    try:
+        return json.loads(get_resource("compiled_models.json"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+_compiled_models = _load_compiled_models()
+_previous_cache_hook = get_cache_hook()
+
+
+def _load_compiled_model(model: CustomModel, implementation) -> AttrDict | None:
+    """Hand Bokeh the precompiled implementation, so nodejs is not needed to serve the extension."""
+    if (compiled := _compiled_models.get(model.full_name)) is not None:
+        return AttrDict(compiled)
+    return _previous_cache_hook(model, implementation)
+
+
+set_cache_hook(_load_compiled_model)
 
 
 def add_download_buttons(fig, legend=None):

@@ -63,7 +63,12 @@ exclude = [
 ]
 
 [tool.setuptools.package-data]
-spinetoolbox = ["plotting_resources/*.ts"]
+spinetoolbox = [
+    "plotting_resources/*.js",
+    "plotting_resources/*.json",
+    "plotting_resources/*.svg",
+    "plotting_resources/*.ts",
+]
 
 [tool.coverage.run]
 source = ["spinetoolbox"]
