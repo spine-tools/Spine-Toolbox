@@ -42,7 +42,7 @@ from bokeh.models import (
 from bokeh.palettes import TolRainbow
 from bokeh.plotting import figure
 from bokeh.resources import INLINE
-from bokeh.util.compiler import AttrDict, CustomModel, get_cache_hook, set_cache_hook
+from bokeh.util.compiler import AttrDict, CustomModel, TypeScript, get_cache_hook, set_cache_hook
 import numpy as np
 import pandas as pd
 from PySide6.QtCore import QSize
