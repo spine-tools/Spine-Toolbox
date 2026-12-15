@@ -16,7 +16,7 @@ from typing import TypeAlias
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QFont, QIcon
 from spinetoolbox.fetch_parent import FetchIndex, FlexibleFetchParent
-from spinetoolbox.helpers import DB_ITEM_SEPARATOR, order_key, order_key_from_names, plain_to_tool_tip
+from spinetoolbox.helpers import DB_ITEM_SEPARATOR, description_to_tool_tip, order_key, order_key_from_names
 from .multi_db_tree_item import MultiDBTreeItem
 
 
@@ -153,7 +153,7 @@ class EntityClassItem(MultiDBTreeItem):
     def data(self, column, role=Qt.ItemDataRole.DisplayRole):
         """Returns data for given column and role."""
         if role == Qt.ItemDataRole.ToolTipRole:
-            return plain_to_tool_tip(self.db_map_data_field(self.first_db_map, "description"))
+            return description_to_tool_tip(self.db_map_data_field(self.first_db_map, "description"))
         if column == 0:
             if role == Qt.ItemDataRole.FontRole:
                 bold_font = QFont()
@@ -274,7 +274,7 @@ class EntityItem(MultiDBTreeItem):
 
     def data(self, column, role=Qt.ItemDataRole.DisplayRole):
         if role == Qt.ItemDataRole.ToolTipRole:
-            return plain_to_tool_tip(self.db_map_data_field(self.first_db_map, "description"))
+            return description_to_tool_tip(self.db_map_data_field(self.first_db_map, "description"))
         return super().data(column, role)
 
     def set_data(self, column, value, role):

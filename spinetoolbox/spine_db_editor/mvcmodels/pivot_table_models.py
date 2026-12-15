@@ -26,7 +26,7 @@ from spinedb_api.helpers import name_from_elements
 from spinedb_api.parameter_value import IndexedValue, join_value_and_type, split_value_and_type
 from spinedb_api.temp_id import TempId
 from spinetoolbox.fetch_parent import FlexibleFetchParent
-from spinetoolbox.helpers import DB_ITEM_SEPARATOR, parameter_identifier, plain_to_tool_tip
+from spinetoolbox.helpers import DB_ITEM_SEPARATOR, description_to_tool_tip, parameter_identifier
 from ...mvcmodels.shared import PARSED_ROLE
 from ..widgets.custom_delegates import (
     ParameterPivotTableDelegate,
@@ -62,7 +62,7 @@ class TopLeftHeaderItem:
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
             return item.get(field_name)
         if role == Qt.ItemDataRole.ToolTipRole:
-            return plain_to_tool_tip(item.get("description", "No description."))
+            return description_to_tool_tip(item.get("description", "No description."))
 
     @staticmethod
     def accepts(header_id):

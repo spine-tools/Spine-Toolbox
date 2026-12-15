@@ -15,6 +15,7 @@
 from unittest.mock import MagicMock
 from PySide6.QtCore import QModelIndex, Qt
 import pytest
+from spinetoolbox.helpers import markdown_to_rich
 from spinetoolbox.spine_db_editor.mvcmodels.frozen_table_model import FrozenTableModel
 from tests.mock_helpers import assert_table_model_data_pytest, model_data_to_table
 
@@ -262,3 +263,45 @@ class TestFrozenTableModel:
         tool_tip_data = model_data_to_table(model, QModelIndex(), Qt.ItemDataRole.ToolTipRole)
         expected = [["database", "alternative"], [f"<qt>{db_name}</qt>", None]]
         assert tool_tip_data == expected
+
+    def test_tool_tips_render_descriptions_as_markdown(self, model, db_mngr, db_map):
+        description = "Mass of a `Gadget`.\n- **solid** only\n- in kg"
+        db_mngr.add_items("alternative", {db_map: [{"name": "heavy", "description": description}]})
+        db_mngr.add_items("entity_class", {db_map: [{"name": "Gadget"}]})
+        db_mngr.add_items(
+            "entity", {db_map: [{"entity_class_name": "Gadget", "name": "fork", "description": description}]}
+        )
+        db_mngr.add_items(
+            "parameter_definition",
+            {db_map: [{"entity_class_name": "Gadget", "name": "mass", "description": description}]},
+        )
+        alternative_id = db_map.alternative(name="heavy")["id"]
+        entity_id = db_map.entity(entity_class_name="Gadget", name="fork")["id"]
+        definition_id = db_map.parameter_definition(entity_class_name="Gadget", name="mass")["id"]
+        # The pivot table names an entity class column after the class.
+        model.set_headers(["alternative", "parameter", "Gadget"])
+        model.add_values({((db_map, alternative_id), (db_map, definition_id), (db_map, entity_id))})
+        assert [model.index(1, column).data() for column in range(3)] == ["heavy", "mass", "fork"]
+        expected = markdown_to_rich(description)
+        assert "<li" in expected
+        assert "**" not in expected
+        tool_tips = [model.index(1, column).data(Qt.ItemDataRole.ToolTipRole) for column in range(3)]
+        assert tool_tips == [expected, expected, expected]
+
+    def test_tool_tip_is_none_when_item_has_no_description(self, model, db_mngr, db_map):
+        db_mngr.add_items("alternative", {db_map: [{"name": "plain"}]})
+        alternative_id = db_map.alternative(name="plain")["id"]
+        model.set_headers(["alternative"])
+        model.add_values({((db_map, alternative_id),)})
+        assert model.index(1, 0).data() == "plain"
+        assert model.index(1, 0).data(Qt.ItemDataRole.ToolTipRole) is None
+
+    def test_index_and_database_tool_tips_are_plain_text(self, model, db_mngr, db_map, db_name):
+        db_mngr.name_registry.unregister(db_map.sa_url, db_name)
+        db_mngr.name_registry.register(db_map.sa_url, "R&D <main>")
+        model.set_headers(["index", "database"])
+        model.add_values({((db_map, "**t1** & <t2>"), db_map)})
+        assert model.index(1, 0).data() == "**t1** & <t2>"
+        assert model.index(1, 1).data() == "R&D <main>"
+        tool_tips = [model.index(1, column).data(Qt.ItemDataRole.ToolTipRole) for column in range(2)]
+        assert tool_tips == ["<qt>**t1** &amp; &lt;t2&gt;</qt>", "<qt>R&amp;D &lt;main&gt;</qt>"]

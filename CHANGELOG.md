@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+- Description tool tips in the Spine database editor (e.g. parameter definition, entity class, entity
+  and alternative descriptions) render Markdown with Qt's CommonMark support, e.g. `` `name` `` as code,
+  `**text**` as bold and lines starting with `- ` as a bulleted list. Single line breaks are kept and
+  HTML in a description is shown as written.
 - Help menu now contains a link to SpineOpt documentation.
 
 ### Changed
@@ -27,6 +31,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
 
 ### Fixed
 
+- Hovering over an entity in the frozen table of the Spine database editor's pivot view
+  no longer raises an error; the tool tip shows the entity's description.
 - Copying and pasting in tables no longer fails silently when the system locale
   (e.g. `LC_NUMERIC`) names a locale that is not installed.
 

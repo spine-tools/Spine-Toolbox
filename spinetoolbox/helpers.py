@@ -21,6 +21,7 @@ from enum import Enum, unique
 import functools
 import gc
 import glob
+import html
 from html.parser import HTMLParser
 import itertools
 import json
@@ -73,6 +74,8 @@ from PySide6.QtGui import (
     QStandardItemModel,
     QSyntaxHighlighter,
     QTextCharFormat,
+    QTextCursor,
+    QTextDocument,
     QUndoCommand,
 )
 from PySide6.QtWidgets import (
@@ -1761,40 +1764,53 @@ class SealCommand(QUndoCommand):
         return self._id
 
 
-def plain_to_rich(text: str) -> str:
-    """Turns plain strings into rich text.
-
-    Args:
-        text: string to convert
-
-    Returns:
-        rich text string
-    """
+def wrap_rich_text(text: str) -> str:
+    """Marks a string that already contains HTML markup as Qt rich text."""
     return "<qt>" + text + "</qt>"
 
 
+def plain_to_rich(text: str) -> str:
+    """Turns plain text into rich text, escaping markup characters and keeping line breaks."""
+    return list_to_rich_text(text.splitlines())
+
+
 def list_to_rich_text(data: Iterable[str]) -> str:
-    """Turns a sequence of strings into rich text list.
-
-    Args:
-        data: iterable to convert
-
-    Returns:
-        rich text string
-    """
-    return plain_to_rich("<br>".join(data))
+    """Turns a sequence of plain strings into rich text with one string per line."""
+    return wrap_rich_text("<br>".join(html.escape(line, quote=False) for line in data))
 
 
 def plain_to_tool_tip(text: str | None) -> str | None:
-    """Turns plain strings into rich text and empty strings/Nones to None.
-
-    Args:
-        text: string to convert
-
-    Returns:
-        rich text string or None
-    """
+    """Turns plain strings into rich text and empty strings/Nones to None."""
     return plain_to_rich(text) if text else None
+
+
+_LINE_BREAK = re.compile(r"(?<=\S)\n(?=.)")
+_HTML_BODY = re.compile(r"<body[^>]*>\n?(.*)</body>", re.DOTALL)
+
+
+def markdown_to_rich(text: str) -> str:
+    """Turns Markdown into rich text, keeping single line breaks and showing raw HTML as written."""
+    # Markdown joins consecutive lines into one paragraph; a line separator keeps the break.
+    markdown = _LINE_BREAK.sub("\u2028\n", "\n".join(text.splitlines()))
+    document = QTextDocument()
+    try:
+        document.setMarkdown(markdown, QTextDocument.MarkdownFeature.MarkdownNoHTML)
+        block = document.begin()
+        while block.isValid():
+            # A separator at the end of a paragraph or list item would show as an extra empty line.
+            if block.text().endswith("\u2028"):
+                cursor = QTextCursor(block)
+                cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                cursor.deletePreviousChar()
+            block = block.next()
+        return wrap_rich_text(_HTML_BODY.search(document.toHtml()).group(1))
+    finally:
+        document.deleteLater()
+
+
+def description_to_tool_tip(description: str | None) -> str | None:
+    """Turns a description into a rich text tool tip and empty strings/Nones to None."""
+    return markdown_to_rich(description) if description else None
 
 
 _SPLIT_PATTERN = re.compile(r"(\d+)")

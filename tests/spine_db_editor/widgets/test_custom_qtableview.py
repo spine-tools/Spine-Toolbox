@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QAbstractItemView, QApplication, QMessageBox
 import pytest
 from spinedb_api import Array, DatabaseMapping, import_functions
 from spinedb_api.helpers import sqlite_url_string
-from spinetoolbox.helpers import DB_ITEM_SEPARATOR
+from spinetoolbox.helpers import DB_ITEM_SEPARATOR, description_to_tool_tip
 from spinetoolbox.mvcmodels.shared import ITEM_ID_ROLE
 from spinetoolbox.spine_db_editor.empty_table_size_hint_provider import calculate_table_height
 from spinetoolbox.spine_db_editor.mvcmodels.empty_models import NO_VALUE
@@ -165,7 +165,7 @@ class TestParameterValueTableView(TestBase):
                 [None, "Object", "my_object", "X", "Base", "2.3", self.db_codename],
             ],
             Qt.ItemDataRole.ToolTipRole: [
-                [None, "Object", "my_object", "X", "<qt>Base alternative</qt>", None, self.db_codename],
+                [None, "Object", "my_object", "X", description_to_tool_tip("Base alternative"), None, self.db_codename],
             ],
             Qt.ItemDataRole.EditRole: [
                 [None, "Object", ("my_object",), "X", "Base", "2.3", self.db_codename],
@@ -814,7 +814,7 @@ class TestEmptyEntityAlternativeTableView(TestBase):
                 ["Object", "spoon", "Base", False, self.db_codename],
             ],
             Qt.ItemDataRole.ToolTipRole: [
-                ["Object", "spoon", "<qt>Base alternative</qt>", False, self.db_codename],
+                ["Object", "spoon", description_to_tool_tip("Base alternative"), False, self.db_codename],
             ],
             Qt.ItemDataRole.EditRole: [
                 ["Object", ("spoon",), "Base", False, self.db_codename],

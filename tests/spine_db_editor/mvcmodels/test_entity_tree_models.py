@@ -9,10 +9,11 @@
 # Public License for more details. You should have received a copy of the GNU Lesser General Public License along with
 # this program. If not, see <http://www.gnu.org/licenses/>.
 ######################################################################################################################
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 from spinedb_api import DatabaseMapping
 from spinedb_api.helpers import sqlite_url_string
-from spinetoolbox.helpers import signal_waiter
+from spinetoolbox.helpers import markdown_to_rich, signal_waiter
 from spinetoolbox.spine_db_editor.mvcmodels.entity_tree_models import EntityTreeModel
 
 
@@ -28,6 +29,35 @@ class TestEntityTreeModel:
         while len(model.root_item.children) != 2:
             QApplication.processEvents()
         assert [child.display_data for child in model.root_item.children] == ["Any", "Object (Any)"]
+
+    def test_class_and_entity_tool_tips_render_descriptions_as_markdown(
+        self, parent_object, app_settings, db_mngr, db_map
+    ):
+        class_description = "Things in a `kitchen`.\n- **forks**\n- spoons"
+        entity_description = "Three tines.\nStainless & <shiny>"
+        with db_map:
+            db_map.add_entity_class(name="Gadget", description=class_description)
+            db_map.add_entity(entity_class_name="Gadget", name="fork", description=entity_description)
+            db_map.add_entity(entity_class_name="Gadget", name="spoon")
+        model = EntityTreeModel(parent_object, app_settings, db_mngr, db_map)
+        model.build_tree()
+        model.root_item.fetch_more()
+        while len(model.root_item.children) != 1:
+            QApplication.processEvents()
+        class_item = model.root_item.children[0]
+        class_item.fetch_more()
+        while len(class_item.children) != 2:
+            QApplication.processEvents()
+        fork_item, spoon_item = class_item.children
+        assert [fork_item.display_data, spoon_item.display_data] == ["fork", "spoon"]
+        class_tool_tip = class_item.data(0, Qt.ItemDataRole.ToolTipRole)
+        assert class_tool_tip == markdown_to_rich(class_description)
+        assert "<li" in class_tool_tip
+        fork_tool_tip = fork_item.data(0, Qt.ItemDataRole.ToolTipRole)
+        assert fork_tool_tip == markdown_to_rich(entity_description)
+        assert "&amp;" in fork_tool_tip
+        assert "&lt;shiny&gt;" in fork_tool_tip
+        assert spoon_item.data(0, Qt.ItemDataRole.ToolTipRole) is None
 
     def test_entity_items_advertise_they_have_children(self, parent_object, app_settings, db_mngr, db_map):
         with db_map:

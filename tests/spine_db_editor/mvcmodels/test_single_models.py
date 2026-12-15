@@ -14,6 +14,7 @@
 
 from PySide6.QtCore import Qt
 import pytest
+from spinetoolbox.helpers import markdown_to_rich
 from spinetoolbox.mvcmodels.shared import DB_MAP_ROLE, HAS_METADATA_ROLE
 from spinetoolbox.spine_db_editor.mvcmodels.compound_models import (
     CompoundEntityModel,
@@ -147,7 +148,28 @@ class TestSingleParameterValueModel:
         model.add_rows([parameter_value["id"]])
         column = field_index("parameter_definition_name", PARAMETER_VALUE_FIELD_MAP)
         tooltip = model.index(0, column).data(Qt.ItemDataRole.ToolTipRole)
-        assert tooltip == "<qt>The description of my parameter.</qt>"
+        assert tooltip == markdown_to_rich("The description of my parameter.")
+
+    def test_parameter_name_column_tooltip_renders_description_markdown(
+        self, single_parameter_value_model, db_map, gadget
+    ):
+        with db_map:
+            my_parameter = db_map.add_parameter_definition(
+                entity_class_id=gadget["id"], name="my_parameter", description="Size of `x`.\n- x < 5\n- **x & y**"
+            )
+            my_object = db_map.add_entity(class_id=gadget["id"], name="my_object")
+            parameter_value = db_map.add_parameter_value(
+                entity_class_id=gadget["id"],
+                entity_id=my_object["id"],
+                parameter_definition_id=my_parameter["id"],
+                alternative_name="Base",
+                parsed_value=2.3,
+            )
+        model = single_parameter_value_model
+        model.add_rows([parameter_value["id"]])
+        column = field_index("parameter_definition_name", PARAMETER_VALUE_FIELD_MAP)
+        tooltip = model.index(0, column).data(Qt.ItemDataRole.ToolTipRole)
+        assert tooltip == markdown_to_rich("Size of `x`.\n- x < 5\n- **x & y**")
 
     def test_parameter_name_column_tooltip_falls_back_to_name_without_description(
         self, single_parameter_value_model, db_map, gadget
