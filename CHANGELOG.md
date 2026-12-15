@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+- Help menu now contains a link to SpineOpt documentation.
+
 ### Changed
 
 - Execution method configuration for Julia and Python Tools has been redesigned. 
