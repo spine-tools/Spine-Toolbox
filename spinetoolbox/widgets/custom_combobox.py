@@ -19,20 +19,8 @@ from PySide6.QtWidgets import QAbstractItemView, QComboBox, QDialog, QStyle, QSt
 from .notification import Notification
 
 
-class CustomQComboBox(QComboBox):
-    """A custom QComboBox for showing kernels in Settings->Tools."""
-
-    def mouseMoveEvent(self, e):
-        """Catch mouseMoveEvent and accept it because the comboBox
-        popup (QListView) has mouse tracking on as default.
-        This makes sure the comboBox popup appears in correct
-        position and clicking on the combobox repeatedly does
-        not move the Settings window."""
-        e.accept()
-
-
 class ElidedCombobox(QComboBox):
-    """Combobox with elided text."""
+    """Combobox that left-elides the selected item but not the dropdown list."""
 
     def paintEvent(self, event):
         opt = QStyleOptionComboBox()
@@ -42,31 +30,11 @@ class ElidedCombobox(QComboBox):
         text_rect = self.style().subControlRect(
             QStyle.ComplexControl.CC_ComboBox, opt, QStyle.SubControl.SC_ComboBoxEditField, self
         )
-        opt.currentText = p.fontMetrics().elidedText(opt.currentText, Qt.ElideLeft, text_rect.width())
+        margin = self.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, opt, self)
+        extra_padding = 20 if not self.itemIcon(self.currentIndex()).isNull() else 0
+        available_width = max(0, text_rect.width() - 2 * margin - extra_padding)
+        opt.currentText = p.fontMetrics().elidedText(opt.currentText, Qt.TextElideMode.ElideLeft, available_width)
         p.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, opt)
-
-
-class ElideLeftComboBox(QComboBox):
-    """A QComboBox that left-elides the currently selected item."""
-
-    def paintEvent(self, event):
-        option = QStyleOptionComboBox()
-        self.initStyleOption(option)
-        text_rect = self.style().subControlRect(
-            QStyle.ComplexControl.CC_ComboBox,
-            option,
-            QStyle.SubControl.SC_ComboBoxEditField,
-            self,
-        )
-        margin = self.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, option, self)
-        option.currentText = self.fontMetrics().elidedText(
-            option.currentText,
-            Qt.TextElideMode.ElideLeft,
-            text_rect.width() - 2 * margin - 20,
-        )
-        painter = QStylePainter(self)
-        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
-        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
 
 class OpenProjectDialogComboBox(QComboBox):

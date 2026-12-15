@@ -16,17 +16,11 @@ OpenProjectDialogComboBox is tested in test_open_project_dialog module."""
 import unittest
 from PySide6.QtGui import QColor, QImage, QPaintEvent
 from PySide6.QtWidgets import QWidget
-from spinetoolbox.widgets.custom_combobox import CustomQComboBox, ElidedCombobox
+from spinetoolbox.widgets.custom_combobox import ElidedCombobox
 from tests.mock_helpers import TestCaseWithQApplication
 
 
 class TestCustomComboBoxes(TestCaseWithQApplication):
-    def test_custom_combobox(self):
-        cb = CustomQComboBox(None)
-        cb.addItems(["a", "b", "c"])
-        self.assertEqual("a", cb.itemText(0))
-        cb.deleteLater()
-
     def test_elided_combobox(self):
         cb = ElidedCombobox(None)
         image = QImage(cb.size(), QImage.Format.Format_RGB32)
