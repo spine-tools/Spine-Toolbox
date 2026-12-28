@@ -1587,16 +1587,27 @@ class ProjectBridge(QObject):
         return " + ".join(chains.get(key, {}).get("name", key) for key in chain_key.split(CHAIN_KEY_SEPARATOR))
 
     @staticmethod
+    def _purging_stores(data: dict, real_names: set[str]) -> set[str]:
+        items = data.get("items", {})
+        return {
+            connection["to"][0]
+            for connection in data.get("project", {}).get("connections", [])
+            if connection["from"][0] in real_names
+            and items.get(connection["to"][0], {}).get("type") == "Data Store"
+            and (connection.get("options") or {}).get("purge_before_writing")
+        }
+
+    @staticmethod
     def _written_stores(data: dict, real_names: set[str], include_purging: bool = False) -> dict[str, dict]:
-        """Returns the Data Stores items in real_names write to, leaving out those a connection purges itself
-        unless include_purging is set."""
+        """Returns the Data Stores written by selected items, optionally excluding those they purge."""
         items = data.get("items", {})
         stores = {}
+        purging = ProjectBridge._purging_stores(data, real_names) if not include_purging else set()
         for connection in data.get("project", {}).get("connections", []):
             source, destination = connection["from"][0], connection["to"][0]
             if source not in real_names or items.get(destination, {}).get("type") != "Data Store":
                 continue
-            if include_purging or not (connection.get("options") or {}).get("purge_before_writing"):
+            if destination not in purging:
                 stores[destination] = items[destination]
         return stores
 
@@ -1637,7 +1648,7 @@ class ProjectBridge(QObject):
                     url = _data_store_url(stores[name].get("url") or {}, str(self._base_dir()))
                     if url and not self._purge_now(url, settings, name):
                         return False
-        records.update({name: chain_key for name in stores})
+        records.update({name: chain_key for name in self._written_stores(data, real_names, include_purging=True)})
         self._write_store_chains(records)
         return True
 
@@ -1647,11 +1658,8 @@ class ProjectBridge(QObject):
         store name -> that chain's name."""
         data = self._load()
         visible = self._visible_display_names(data, chain_key)
-        purged_on_write = {
-            connection["to"][0]
-            for connection in data.get("project", {}).get("connections", [])
-            if (connection.get("options") or {}).get("purge_before_writing")
-        }
+        real_names = {name for display_name in visible for name in self._stack_members(data, display_name)}
+        purged_on_write = self._purging_stores(data, real_names)
         return json.dumps(
             {
                 name: self._chain_name(data, key)

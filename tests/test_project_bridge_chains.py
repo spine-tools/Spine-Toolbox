@@ -1,9 +1,11 @@
 import json
 from pathlib import Path
+from unittest.mock import MagicMock
 from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QMessageBox
 import pytest
 from spinetoolbox.config import PROJECT_CONFIG_DIR_NAME, PROJECT_FILENAME
-from spinetoolbox.frontend.qt_ui.project_bridge import ProjectBridge
+from spinetoolbox.frontend.qt_ui.project_bridge import PLOTS_DIR_ENV_VAR, REPORT_PROGRESS_ENV_VAR, ProjectBridge
 
 
 @pytest.fixture(scope="module")
@@ -151,3 +153,133 @@ def test_written_stores_leave_out_connections_that_purge_themselves(store_bridge
     assert set(store_bridge._written_stores(data, {"T"})) == {"S"}
     data["project"]["connections"][0]["options"] = {"purge_before_writing": True}
     assert store_bridge._written_stores(data, {"T"}) == {}
+
+
+def test_purging_writer_is_recorded_for_future_chain_warnings(store_bridge: ProjectBridge) -> None:
+    data = store_bridge._load()
+    data["project"]["connections"][0]["options"] = {"purge_before_writing": True}
+    store_bridge._write_store_chains({"S": "a"})
+    assert store_bridge._prepare_databases_for_run(data, {"T"}, "b")
+    assert store_bridge._read_store_chains() == {"S": "b"}
+
+
+def test_running_chain_with_a_purging_writer_starts_without_warning(
+    store_bridge: ProjectBridge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = store_bridge._load()
+    data["items"]["U"] = _item("Tool", 50.0)
+    data["project"]["chains"]["items"]["b"]["entries"].append({"item": "U"})
+    data["project"]["connections"].append(
+        {"from": ["U", "right"], "to": ["S", "left"], "options": {"purge_before_writing": True}}
+    )
+    store_bridge._save(data)
+    store_bridge._write_store_chains({"S": "a"})
+
+    class UnexpectedDialog:
+        Icon = QMessageBox.Icon
+
+        def __init__(self, *args, **kwargs):
+            pytest.fail("A purged database should not trigger a warning")
+
+    manager = MagicMock()
+    monkeypatch.setattr("spinetoolbox.frontend.qt_ui.project_bridge.QMessageBox", UnexpectedDialog)
+    monkeypatch.setattr("spinetoolbox.frontend.qt_ui.project_bridge.QProcessExecutionManager", manager)
+    monkeypatch.setattr(store_bridge, "_write_latest_run", lambda *args: None)
+    monkeypatch.setattr(store_bridge, "_start_run_info", lambda *args: {})
+    monkeypatch.setenv("PYTHONPATH", "")
+    monkeypatch.setenv("PYTHONUNBUFFERED", "")
+    monkeypatch.setenv("PYTHONIOENCODING", "")
+    monkeypatch.setenv(REPORT_PROGRESS_ENV_VAR, "")
+    monkeypatch.setenv(PLOTS_DIR_ENV_VAR, "")
+    store_bridge.run_workflow([], "b")
+    manager.assert_called_once()
+    assert store_bridge._read_store_chains() == {"S": "b"}
+
+
+@pytest.mark.parametrize("purging_first", [True, False])
+def test_selected_purging_writer_suppresses_warning_for_shared_store(
+    store_bridge: ProjectBridge, monkeypatch: pytest.MonkeyPatch, purging_first: bool
+) -> None:
+    data = store_bridge._load()
+    data["items"]["U"] = _item("Tool", 50.0)
+    purging = {"from": ["U", "right"], "to": ["S", "left"], "options": {"purge_before_writing": True}}
+    connections = data["project"]["connections"]
+    connections.insert(0 if purging_first else len(connections), purging)
+    store_bridge._write_store_chains({"S": "a"})
+
+    class UnexpectedDialog:
+        Icon = QMessageBox.Icon
+
+        def __init__(self, *args, **kwargs):
+            pytest.fail("A purged database should not trigger a warning")
+
+    monkeypatch.setattr("spinetoolbox.frontend.qt_ui.project_bridge.QMessageBox", UnexpectedDialog)
+    assert store_bridge._prepare_databases_for_run(data, {"T", "U", "S"}, "b")
+    assert store_bridge._read_store_chains() == {"S": "b"}
+
+
+def test_only_selected_purging_writers_suppress_warning(
+    store_bridge: ProjectBridge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = store_bridge._load()
+    data["items"]["U"] = _item("Tool", 50.0)
+    data["project"]["connections"].append(
+        {"from": ["U", "right"], "to": ["S", "left"], "options": {"purge_before_writing": True}}
+    )
+    store_bridge._write_store_chains({"S": "a"})
+
+    class CancelDialog:
+        class Icon:
+            Warning = 0
+
+        class ButtonRole:
+            AcceptRole = 0
+            DestructiveRole = 1
+
+        class StandardButton:
+            Cancel = 0
+
+        def __init__(self, *args, **kwargs):
+            self.cancel = object()
+
+        def addButton(self, *args):
+            return self.cancel if len(args) == 1 else object()
+
+        def exec(self):
+            pass
+
+        def clickedButton(self):
+            return self.cancel
+
+    monkeypatch.setattr("spinetoolbox.frontend.qt_ui.project_bridge.QMessageBox", CancelDialog)
+    assert not store_bridge._prepare_databases_for_run(data, {"T", "S"}, "b")
+    assert store_bridge._read_store_chains() == {"S": "a"}
+
+
+def test_store_warning_only_ignores_purging_writers_in_selected_chains(
+    store_bridge: ProjectBridge, tmp_path: Path
+) -> None:
+    data = store_bridge._load()
+    data["items"]["U"] = _item("Tool", 50.0)
+    data["project"]["chains"]["items"]["a"]["entries"].append({"item": "U"})
+    data["project"]["connections"].append(
+        {"from": ["U", "right"], "to": ["S", "left"], "options": {"purge_before_writing": True}}
+    )
+    (tmp_path / PROJECT_CONFIG_DIR_NAME / PROJECT_FILENAME).write_text(json.dumps(data), encoding="utf-8")
+    store_bridge._write_store_chains({"S": "a"})
+    assert json.loads(store_bridge.get_store_warnings("b")) == {"S": "A"}
+    store_bridge._write_store_chains({"S": "b"})
+    assert json.loads(store_bridge.get_store_warnings("a")) == {}
+
+
+def test_selected_stack_purging_writer_suppresses_store_warning(store_bridge: ProjectBridge, tmp_path: Path) -> None:
+    data = store_bridge._load()
+    data["items"]["U"] = _item("Tool", 50.0)
+    data["project"]["stacks"] = {"writers": {"name": "Writers", "items": ["T", "U"]}}
+    data["project"]["chains"]["items"]["b"]["entries"] = [{"stack": "writers"}, {"item": "S"}]
+    data["project"]["connections"].append(
+        {"from": ["U", "right"], "to": ["S", "left"], "options": {"purge_before_writing": True}}
+    )
+    (tmp_path / PROJECT_CONFIG_DIR_NAME / PROJECT_FILENAME).write_text(json.dumps(data), encoding="utf-8")
+    store_bridge._write_store_chains({"S": "a"})
+    assert json.loads(store_bridge.get_store_warnings("b")) == {}
