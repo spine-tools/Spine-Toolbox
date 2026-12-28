@@ -65,6 +65,7 @@ In Developer Mode, use **Workflow Chains** to create a chain from selected items
 description. Select a chain to edit its description directly in the **Workflow Chains** panel.
 Description changes are saved with the project.
 In User Mode, descriptions for the selected chains appear above the workflow.
+See :ref:`User Mode` for how to use the simplified interface.
 
 In User Mode, select an item with an error and choose **View error log**, or click the failed
 item's red cross, to see its captured messages and output. For a stack, the log identifies the

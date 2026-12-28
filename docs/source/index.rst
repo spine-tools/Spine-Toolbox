@@ -32,6 +32,7 @@ please see the :ref:`Contribution Guide`. The last section contains the complete
    Tutorials and Examples <examples/index>
    setting_up
    main_window
+   user_mode
    project_items
    links_and_loops
    tool_specification_editor
