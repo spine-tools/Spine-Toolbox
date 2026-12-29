@@ -175,8 +175,8 @@ class TestPythonContextMenu:
             mock_exists.return_value = True
             action.trigger()
             mock_exists.assert_called_once()
-            assert not kernel_path.exists()
             mock_reload_kernels.assert_called_once()
+        assert not kernel_path.exists()
         action = self._get_action(menu, "reload_kernels")
         with mock.patch(
             "spinetoolbox.widgets.custom_menus.PythonContextMenu._reload_python_kernels"
@@ -276,8 +276,8 @@ class TestJuliaContextMenu:
             mock_exists.return_value = True
             action.trigger()
             mock_exists.assert_called_once()
-            assert not kernel_path.exists()
             mock_reload_kernels.assert_called_once()
+        assert not kernel_path.exists()
         action = self._get_action(menu, "reload_julia_kernels")
         with mock.patch(
             "spinetoolbox.widgets.custom_menus.JuliaContextMenu._reload_julia_kernels"
