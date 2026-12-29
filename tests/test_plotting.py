@@ -117,6 +117,13 @@ def test_squeeze_df(col1: list, col2: list, col3: list, col4: list, scols: int, 
             ],
             False,  # column name mismatch
         ),
+        (
+            [
+                {"col_1": ["A", "A"], "col_2": ["foo", "bar"], "value": [2.3, .32]},
+                {"col_1": ["foo",  "bar"], "value": [-2.3, -3.2]},
+            ],
+            False,
+        )
     ],
 )
 def test_check_columns(data: dict[str, list], match_: bool):

@@ -111,13 +111,26 @@ def squeeze_df(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     return df.loc[:, cols], common_idxs
 
 
+def _missing_column(dfs: Iterable[pd.DataFrame]) -> str:
+    """Returns a single column name that is missing in any of the give dataframes."""
+    name_counts = Counter()
+    for df in dfs:
+        name_counts.update(df.columns)
+    sorted_counts = name_counts.most_common()
+    return sorted_counts[-1][0]
+
+
 def check_columns(dfs: Iterable[pd.DataFrame], _raise: bool = False) -> bool:
-    """Check if list of dataframes have matching x-label and compatible column types.
+    """Checks if list of dataframes have matching x-label and compatible column types.
 
     If `_raise` is `True`, `ValueError` is raised on failure.
 
     """
-
+    column_count = next(iter(dfs)).shape[1]
+    if not all(df.shape[1] == column_count for df in dfs):
+        if _raise:
+            raise PlottingError(f"some data is missing the {_missing_column(dfs)} column: ")
+        return False
     # check if column types match
     def _get_type(i) -> str:
         if isinstance(i, pd.CategoricalDtype):
@@ -152,7 +165,7 @@ def check_columns(dfs: Iterable[pd.DataFrame], _raise: bool = False) -> bool:
 
 
 def check_shapes(dfs: Iterable[pd.DataFrame], _raise: bool = False) -> bool:
-    # check if shapes match
+    # checks if shapes match
     shapes = [d.shape for d in dfs]
     if functools.reduce(lambda i, j: i if i == j else False, shapes):
         return True
