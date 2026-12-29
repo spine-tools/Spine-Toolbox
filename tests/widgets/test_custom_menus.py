@@ -122,7 +122,7 @@ class TestPythonContextMenu:
         menu = PythonContextMenu(parent, owner, models, "some/path", False, 0)
         action = self._get_action(menu, "open_python_interpreter_folder")
         with (
-            mock.patch("os.path.exists") as mock_exists,
+            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.open_url") as mock_open_url,
         ):
             mock_exists.return_value = True
@@ -138,7 +138,7 @@ class TestPythonContextMenu:
         menu = PythonContextMenu(parent, owner, models, "/kernel/path", False, 1)
         action = self._get_action(menu, "open_kernel_resource_folder")
         with (
-            mock.patch("os.path.exists") as mock_exists,
+            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.open_url") as mock_open_url,
         ):
             mock_exists.return_value = True
@@ -158,9 +158,9 @@ class TestPythonContextMenu:
             mock_open_url.assert_called_once()
         action = self._get_action(menu, "remove_kernel")
         with (
-            mock.patch("os.path.exists") as mock_exists,
+            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.QMessageBox") as mock_mb_cls,
-            mock.patch("shutil.rmtree") as mock_rmtree,
+            mock.patch("spinetoolbox.widgets.custom_menus.shutil.rmtree") as mock_rmtree,
             mock.patch(
                 "spinetoolbox.widgets.custom_menus.PythonContextMenu._reload_python_kernels"
             ) as mock_reload_kernels,
@@ -202,7 +202,7 @@ class TestJuliaContextMenu:
         menu = JuliaContextMenu(parent, owner, models, "some/path", False, 0, "")
         action = self._get_action(menu, "open_julia_executable_dir")
         with (
-            mock.patch("os.path.exists") as mock_exists,
+            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.open_url") as mock_open_url,
         ):
             mock_exists.return_value = True
@@ -223,7 +223,7 @@ class TestJuliaContextMenu:
         menu = JuliaContextMenu(parent, owner, models, "some/path", False, 1, "")
         action = self._get_action(menu, "open_julia_project_dir")
         with (
-            mock.patch("os.path.exists") as mock_exists,
+            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.open_url") as mock_open_url,
         ):
             mock_exists.return_value = True
@@ -239,7 +239,7 @@ class TestJuliaContextMenu:
         menu = JuliaContextMenu(parent, owner, models, "/kernel/path", False, 2, "")
         action = self._get_action(menu, "open_kernel_resource_dir")
         with (
-            mock.patch("os.path.exists") as mock_exists,
+            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.open_url") as mock_open_url,
         ):
             mock_exists.return_value = True
@@ -249,7 +249,7 @@ class TestJuliaContextMenu:
             mock_open_url.assert_called_once()
         action = self._get_action(menu, "open_kernel_json_file")
         with (
-            mock.patch("os.path.exists") as mock_exists,
+            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.open_url") as mock_open_url,
         ):
             mock_exists.return_value = True
@@ -259,9 +259,9 @@ class TestJuliaContextMenu:
             mock_open_url.assert_called_once()
         action = self._get_action(menu, "delete_julia_kernel_resource_dir")
         with (
-            mock.patch("os.path.exists") as mock_exists,
+            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.QMessageBox") as mock_mb_cls,
-            mock.patch("shutil.rmtree") as mock_rmtree,
+            mock.patch("spinetoolbox.widgets.custom_menus.shutil.rmtree") as mock_rmtree,
             mock.patch(
                 "spinetoolbox.widgets.custom_menus.JuliaContextMenu._reload_julia_kernels"
             ) as mock_reload_kernels,
