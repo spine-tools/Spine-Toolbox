@@ -101,11 +101,11 @@ def parse_time(df: pd.DataFrame) -> pd.DataFrame:
 def squeeze_df(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Remove dataframe columns that have a single value, and return name, value as dict."""
     # last 2 columns are required for all plots, and may have duplicates
+    if len(df) < 2:
+        return df, {}
     counts = df.iloc[:, :-1].nunique(axis=0, dropna=True)
-
     if counts.empty:
         return df, {}
-
     common_idxs = {c: df[c].iloc[0] for c, v in counts.items() if v == 1}
     cols = [c for c in df.columns if c not in common_idxs]
     return df.loc[:, cols], common_idxs

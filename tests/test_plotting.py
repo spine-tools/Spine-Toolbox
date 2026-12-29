@@ -68,21 +68,22 @@ def test_parse_sequence_patterns(col_t: type, data: list[str], seq: list[str]):
 
 
 @pytest.mark.parametrize(
-    "col1,col2,col3,col4,scols",
+    "col1,col2,col3,col4,scols,expected_common",
     [
-        (["a"], ["aa"], ["foo", "bar"], [1, 2], 2),
-        (["a"], ["aa"], ["foo", "bar", "baz"], [1, pd.NA, 3], 2),
-        (["a"], ["aa"], ["foo", "bar", "baz"], [1, 2, 2], 2),
-        (["a"], ["aa"], ["foo", "bar", "bar"], [1, 2, 2], 2),
+        (["a"], ["aa"], ["foo", "bar"], [1, 2], 2, {"a": "a", "b": "aa"}),
+        (["a"], ["aa"], ["foo", "bar", "baz"], [1, pd.NA, 3], 2, {"a": "a", "b": "aa"}),
+        (["a"], ["aa"], ["foo", "bar", "baz"], [1, 2, 2], 2, {"a": "a", "b": "aa"}),
+        (["a"], ["aa"], ["foo", "bar", "bar"], [1, 2, 2], 2, {"a": "a", "b": "aa"}),
+        (["a"], ["aa"], ["foo"], [2.3], 0, {}),
     ],
 )
-def test_squeeze_df(col1: list, col2: list, col3: list, col4: list, scols: int):
+def test_squeeze_df(col1: list, col2: list, col3: list, col4: list, scols: int, expected_common: dict[str, str]):
     rows = len(col4)
     df = pd.DataFrame({"a": col1 * rows, "b": col2 * rows, "label": col3, "value": col4})
     expect = df.loc[:, df.columns[scols:]]
     res, common = squeeze_df(df)
     assert pd.testing.assert_frame_equal(res, expect) is None
-    assert common == {"a": col1[0], "b": col2[0]}
+    assert common == expected_common
 
 
 @pytest.mark.parametrize(
