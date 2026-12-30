@@ -58,7 +58,7 @@ class TestRecentProjectsPopUpMenu:
         menu = self.make_menu_with_projects(parent_widget_with_settings)
         parent_widget_with_settings.open_project = mock.Mock()
         with (
-            mock.patch("spinetoolbox.widgets.custom_menus.os.path.exists", return_value=True),
+            mock.patch("os.path.exists", return_value=True),
             mock.patch("spinetoolbox.widgets.custom_menus.QMessageBox.warning") as mock_warning,
         ):
             menu.actions()[0].trigger()  # Trigger unknown project
@@ -102,7 +102,7 @@ class TestRecentProjectsPopUpMenu:
             return {"project": {"version": versions[path]}}
 
         with (
-            mock.patch("spinetoolbox.widgets.custom_menus.os.path.isdir", side_effect=mock_isdir),
+            mock.patch("os.path.isdir", side_effect=mock_isdir),
             mock.patch("spinetoolbox.widgets.custom_menus.load_project_dict", side_effect=mock_load_project_dict),
         ):
             menu = RecentProjectsPopupMenu(parent_widget_with_settings)
@@ -131,11 +131,13 @@ class TestPythonContextMenu:
             mock_exists.assert_called_once()
             mock_open_url.assert_called_once()
 
-    def test_python_kernel_context_menu(self, application):
+    def test_python_kernel_context_menu(self, application, tmp_path):
         parent = QWidget()
         owner = QWidget()
         models = ExecutionModels(mock.MagicMock())
-        menu = PythonContextMenu(parent, owner, models, "/kernel/path", False, 1)
+        kernel_path = tmp_path / "kernel"
+        kernel_path.mkdir()
+        menu = PythonContextMenu(parent, owner, models, str(kernel_path), False, 1)
         action = self._get_action(menu, "open_kernel_resource_folder")
         with (
             mock.patch("os.path.exists") as mock_exists,
@@ -160,7 +162,6 @@ class TestPythonContextMenu:
         with (
             mock.patch("os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.QMessageBox") as mock_mb_cls,
-            mock.patch("shutil.rmtree") as mock_rmtree,
             mock.patch(
                 "spinetoolbox.widgets.custom_menus.PythonContextMenu._reload_python_kernels"
             ) as mock_reload_kernels,
@@ -172,11 +173,10 @@ class TestPythonContextMenu:
             message_box.addButton.side_effect = [yes_button, cancel_button]  # addButton() is called twice
             message_box.clickedButton.return_value = yes_button  # Simulate user clicking Yes
             mock_exists.return_value = True
-            mock_rmtree.return_value = True
             action.trigger()
             mock_exists.assert_called_once()
-            mock_rmtree.assert_called_once()
             mock_reload_kernels.assert_called_once()
+        assert not kernel_path.exists()
         action = self._get_action(menu, "reload_kernels")
         with mock.patch(
             "spinetoolbox.widgets.custom_menus.PythonContextMenu._reload_python_kernels"
@@ -232,11 +232,13 @@ class TestJuliaContextMenu:
             mock_exists.assert_called_once()
             mock_open_url.assert_called_once()
 
-    def test_julia_kernel_context_menu(self, application):
+    def test_julia_kernel_context_menu(self, application, tmp_path):
         parent = QWidget()
         owner = QWidget()
         models = ExecutionModels(mock.MagicMock())
-        menu = JuliaContextMenu(parent, owner, models, "/kernel/path", False, 2, "")
+        kernel_path = tmp_path / "kernel"
+        kernel_path.mkdir()
+        menu = JuliaContextMenu(parent, owner, models, str(kernel_path), False, 2, "")
         action = self._get_action(menu, "open_kernel_resource_dir")
         with (
             mock.patch("os.path.exists") as mock_exists,
@@ -261,7 +263,6 @@ class TestJuliaContextMenu:
         with (
             mock.patch("os.path.exists") as mock_exists,
             mock.patch("spinetoolbox.widgets.custom_menus.QMessageBox") as mock_mb_cls,
-            mock.patch("shutil.rmtree") as mock_rmtree,
             mock.patch(
                 "spinetoolbox.widgets.custom_menus.JuliaContextMenu._reload_julia_kernels"
             ) as mock_reload_kernels,
@@ -273,11 +274,10 @@ class TestJuliaContextMenu:
             message_box.addButton.side_effect = [yes_button, cancel_button]  # addButton() is called twice
             message_box.clickedButton.return_value = yes_button  # Simulate user clicking Yes
             mock_exists.return_value = True
-            mock_rmtree.return_value = True
             action.trigger()
             mock_exists.assert_called_once()
-            mock_rmtree.assert_called_once()
             mock_reload_kernels.assert_called_once()
+        assert not kernel_path.exists()
         action = self._get_action(menu, "reload_julia_kernels")
         with mock.patch(
             "spinetoolbox.widgets.custom_menus.JuliaContextMenu._reload_julia_kernels"

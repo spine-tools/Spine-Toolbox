@@ -12,59 +12,83 @@
 
 """Unit tests for the ``plot_widget`` module."""
 
-from itertools import product
-import unittest
-from unittest import mock
-from matplotlib.gridspec import GridSpec
-from PySide6.QtWidgets import QWidget
-from spinedb_api.parameter_value import TimeSeriesFixedResolution
-from spinetoolbox.plotting import TreeNode, convert_indexed_value_to_tree, plot_data, turn_node_to_xy_data
-from spinetoolbox.widgets.plot_canvas import LegendPosition
-from spinetoolbox.widgets.plot_widget import PlotWidget, _PlotDataWidget
-from tests.mock_helpers import TestCaseWithQApplication, q_object
+import json
+import pandas as pd
+import pytest
+from spinetoolbox.widgets.plot_widget import PlotActions, PlotWidget
 
 
-class TestPlotWidget(TestCaseWithQApplication):
-    def test_plot_data_widget_shows_datetimes_as_strings(self):
-        with q_object(QWidget()) as parent:
-            plot_widget = PlotWidget(parent)
-            time_series = TimeSeriesFixedResolution("2022-11-08T16:00", "3h", [1.1, 2.2], False, False)
-            value_node = convert_indexed_value_to_tree(time_series)
-            root_node = TreeNode("root index")
-            root_node.content["first"] = value_node
-            data_list = list(turn_node_to_xy_data(root_node, None))
-            plot_data(data_list, plot_widget)
-            with mock.patch.object(_PlotDataWidget, "show") as show_method:
-                plot_widget.show_plot_data()
-                show_method.assert_called_once()
-            data_widget = None
-            for widget in plot_widget.children():
-                if isinstance(widget, _PlotDataWidget):
-                    data_widget = widget
-                    break
-            if data_widget is None:
-                self.fail("missing plot data widget")
-            model = data_widget._model
-            self.assertEqual(model.rowCount(), 3)
-            self.assertEqual(model.columnCount(), 2)
-            expected = [["indexes", "first"], ["2022-11-08T16:00:00", "1.1"], ["2022-11-08T19:00:00", "2.2"]]
-            for row, column in product(range(model.rowCount()), range(model.columnCount())):
-                self.assertEqual(model.index(row, column).data(), expected[row][column])
-
-    def test_legend_axes_placement_bottom(self):
-        with q_object(QWidget()) as parent:
-            plot_widget = PlotWidget(parent, legend_axes_position=LegendPosition.BOTTOM)
-            self.assertEqual(
-                repr(plot_widget.canvas.legend_axes.get_gridspec()), repr(GridSpec(2, 1, height_ratios=[1, 0]))
-            )
-
-    def test_legend_axes_placement_right(self):
-        with q_object(QWidget()) as parent:
-            plot_widget = PlotWidget(parent, legend_axes_position=LegendPosition.RIGHT)
-            self.assertEqual(
-                repr(plot_widget.canvas.legend_axes.get_gridspec()), repr(GridSpec(1, 2, width_ratios=[1, 0]))
-            )
+@pytest.fixture
+def plot_widget(application):
+    widget = PlotWidget()
+    yield widget
+    widget.deleteLater()
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.fixture
+def bridge(plot_widget):
+    return PlotActions(plot_widget)
+
+
+def test_dataframe_roundtrip(plot_widget):
+    """The dataframe set by plot_data is what export reads back."""
+    df = pd.DataFrame({"x": [1, 2], "y": [3.0, 4.0]})
+    plot_widget.dataframe = df
+    pd.testing.assert_frame_equal(plot_widget.dataframe, df)
+
+
+def test_dataframe_before_set_raises(plot_widget):
+    with pytest.raises(RuntimeError):
+        _ = plot_widget.dataframe
+
+
+def test_refresh_plot_drops_bokeh_selection_keys(plot_widget, bridge, monkeypatch):
+    """Bokeh adds a ``columns`` key to the selector payload; it isn't a dataframe column."""
+    df = pd.DataFrame({"scenario": ["base"], "x": [1], "y": [2.0]})
+    plot_widget.dataframe = df
+    calls = []
+    monkeypatch.setattr(
+        "spinetoolbox.widgets.plot_widget.plot_data",
+        lambda dfs, widget, **selections: calls.append((dfs, widget, selections)),
+    )
+
+    bridge.refreshPlot(json.dumps({"scenario": "base", "columns": ["scenario"]}))
+
+    ((dfs, widget, selections),) = calls
+    assert dfs[0] is df
+    assert widget is plot_widget
+    assert selections == {"scenario": "base"}
+
+
+@pytest.mark.parametrize("payload", ["[]", '"scenario"'])
+def test_refresh_plot_rejects_non_dict_selection(plot_widget, bridge, payload):
+    plot_widget.dataframe = pd.DataFrame({"x": [1], "y": [2.0]})
+    with pytest.raises(RuntimeError):
+        bridge.refreshPlot(payload)
+
+
+def test_download_filtered_csv_exports_visible_series_only(plot_widget, bridge, monkeypatch, tmp_path):
+    """Legend-hidden series must not end up in the CSV export."""
+    plot_widget.dataframe = pd.DataFrame(
+        {"scenario": ["base", "base", "alt", "alt"], "x": [1, 2, 1, 2], "y": [1.0, 2.0, 3.0, 4.0]}
+    )
+    output = tmp_path / "plot_data.csv"
+    monkeypatch.setattr(
+        "spinetoolbox.widgets.plot_widget.QFileDialog.getSaveFileName",
+        lambda *args, **kwargs: (str(output), ""),
+    )
+    # auto-dismiss the "all legend items hidden" warning instead of blocking on a modal dialog
+    monkeypatch.setattr("spinetoolbox.widgets.plot_widget.WarnUser.exec", lambda *args, **kwargs: None)
+
+    bridge.downloadFilteredCsv(json.dumps(["scenario=='base'"]))
+    assert pd.read_csv(output).to_dict("list") == {
+        "scenario": ["base", "base"],
+        "x": [1, 2],
+        "y": [1.0, 2.0],
+    }
+
+    bridge.downloadFilteredCsv(json.dumps([]))
+    pd.testing.assert_frame_equal(pd.read_csv(output), plot_widget.dataframe)
+
+    bridge.downloadFilteredCsv(json.dumps(["ALL"]))
+    pd.testing.assert_frame_equal(pd.read_csv(output), plot_widget.dataframe)

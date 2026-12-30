@@ -1,0 +1,10 @@
+{
+  "spinetoolbox.plotting.NamedCustomAction": {
+    "code": "\"use strict\";\nObject.defineProperty(exports, \"__esModule\", { value: true });\nexports.NamedCustomAction = exports.NamedCustomActionView = void 0;\nconst custom_action_1 = require(\"models/tools/actions/custom_action\");\nconst menus_1 = require(\"models/ui/menus\");\nclass NamedCustomActionView extends custom_action_1.CustomActionView {\n}\nexports.NamedCustomActionView = NamedCustomActionView;\nclass NamedCustomAction extends custom_action_1.CustomAction {\n    constructor(attrs) {\n        super(attrs);\n    }\n    static {\n        this.prototype.default_view = NamedCustomActionView;\n        this.define(({ Str }) => ({\n            tool_label: [Str, \"Custom Action\"],\n        }));\n    }\n    // Override menu_item() to use tool_label instead of tool_name\n    // This is what creates the context menu entry\n    menu_item() {\n        const item = new menus_1.MenuItem({\n            icon: this.computed_icon,\n            label: this.tool_label, // Use custom label here instead of tool_name\n            tooltip: this.tooltip != this.tool_label ? this.tooltip : undefined,\n            checked: () => this.active,\n            disabled: () => this.disabled,\n            action: () => this.do.emit(undefined),\n        });\n        const submenu = this.menu;\n        if (submenu != null) {\n            item.menu = new menus_1.Menu({ items: submenu });\n        }\n        return item;\n    }\n}\nexports.NamedCustomAction = NamedCustomAction;\n//# sourceMappingURL=plotting.py:NamedCustomAction.js.map",
+    "deps": [
+      "models/tools/actions/custom_action",
+      "models/ui/menus"
+    ],
+    "source_hash": "abc7c3429d8856bf73a5446586fb0cf844389ea66b1d30db3c823e3752b41d38"
+  }
+}

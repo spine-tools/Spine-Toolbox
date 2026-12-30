@@ -18,6 +18,7 @@ import itertools
 from unittest import mock
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QModelIndex, Qt
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QMessageBox
+import numpy as np
 import pytest
 from spinedb_api import Array, DatabaseMapping, import_functions
 from spinedb_api.helpers import sqlite_url_string
@@ -25,6 +26,7 @@ from spinetoolbox.helpers import DB_ITEM_SEPARATOR, description_to_tool_tip
 from spinetoolbox.mvcmodels.shared import ITEM_ID_ROLE
 from spinetoolbox.spine_db_editor.empty_table_size_hint_provider import calculate_table_height
 from spinetoolbox.spine_db_editor.mvcmodels.empty_models import NO_VALUE
+from spinetoolbox.widgets.plot_widget import PlotWidget
 from tests.mock_helpers import (
     assert_table_model_data,
     assert_table_model_data_pytest,
@@ -48,15 +50,10 @@ class TestParameterDefinitionTableView(TestBase):
         index = model.index(0, 4)
         plot_widget = table_view._plot_selection([index])
         try:
-            self.assertEqual(plot_widget.canvas.axes.get_title(), "TestParameterDefinitionTableView_db | Object | q")
-            self.assertEqual(plot_widget.canvas.axes.get_xlabel(), "i")
-            self.assertEqual(plot_widget.canvas.axes.get_ylabel(), "q")
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            self.assertIsNone(legend)
-            lines = plot_widget.canvas.axes.get_lines()
-            self.assertEqual(len(lines), 1)
-            self.assertEqual(list(lines[0].get_xdata(orig=True)), [0, 1])
-            self.assertEqual(list(lines[0].get_ydata(orig=True)), [2.3, 23.0])
+            assert isinstance(plot_widget, PlotWidget)
+            np.testing.assert_array_equal(plot_widget.dataframe.columns[-2:], ["i", "value"])
+            np.testing.assert_array_equal(plot_widget.dataframe["i"], [0, 1])
+            np.testing.assert_array_almost_equal(plot_widget.dataframe["value"], [2.3, 23.0])
         finally:
             plot_widget.deleteLater()
 
@@ -351,18 +348,10 @@ class TestParameterValueTableView(TestBase):
         index = model.index(0, 5)
         plot_widget = table_view._plot_selection([index])
         try:
-            self.assertEqual(
-                plot_widget.canvas.axes.get_title(),
-                "TestParameterValueTableView_db | Object | baffling sphere | q | Base",
-            )
-            self.assertEqual(plot_widget.canvas.axes.get_xlabel(), "i")
-            self.assertEqual(plot_widget.canvas.axes.get_ylabel(), "q")
-            legend = plot_widget.canvas.legend_axes.get_legend()
-            self.assertIsNone(legend)
-            lines = plot_widget.canvas.axes.get_lines()
-            self.assertEqual(len(lines), 1)
-            self.assertEqual(list(lines[0].get_xdata(orig=True)), [0, 1])
-            self.assertEqual(list(lines[0].get_ydata(orig=True)), [2.3, 23.0])
+            assert isinstance(plot_widget, PlotWidget)
+            np.testing.assert_array_equal(plot_widget.dataframe.columns[-2:], ["i", "value"])
+            np.testing.assert_array_equal(plot_widget.dataframe["i"], [0, 1])
+            np.testing.assert_array_almost_equal(plot_widget.dataframe["value"], [2.3, 23.0])
         finally:
             plot_widget.deleteLater()
 
