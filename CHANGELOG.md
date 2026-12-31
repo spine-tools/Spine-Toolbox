@@ -3,7 +3,7 @@ All **notable** changes to Spine Toolbox are documented here.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
 
-## [unreleased]
+## [0.11.0]
 
 ### Added
 
@@ -25,9 +25,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
   than Tool Specification settings, allowing different projects to use different 
   execution methods for the same Tool specification.
 
-### Deprecated
-
 ### Removed
+
+- The **Create Julia Sysimage** button no longer exists in Tool properties tab.
+  You can still use sysimages with Julia Tools.
+  You just need to create them manually.
 
 ### Fixed
 
@@ -35,8 +37,6 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.1.0/)
   no longer raises an error; the tool tip shows the entity's description.
 - Copying and pasting in tables no longer fails silently when the system locale
   (e.g. `LC_NUMERIC`) names a locale that is not installed.
-
-### Security
 
 ## [0.10.11]
 
